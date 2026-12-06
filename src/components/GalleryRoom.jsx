@@ -1,4 +1,5 @@
 ﻿import { useRef, useEffect, useLayoutEffect } from 'react'
+import { memo } from 'react'
 import { useFrame, useThree, useLoader } from '@react-three/fiber'
 import { Text } from '@react-three/drei'
 import * as THREE from 'three'
@@ -12,6 +13,19 @@ import ArtworkFrameExperience from './ArtworkFrameExperience'
 // exposing the unfinished rooms behind them.
 const PLAYER_RADIUS = 0.45
 const GALLERY_COLLIDERS = GALLERY_WALLS
+const ARTWORK_STANDOFF_DISTANCE = 1.05
+const ARTWORK_COLLISION_ZONES = studentFrames.map((frame) => {
+  const rotationY = frame.rotation[1]
+  return {
+    x: frame.position[0],
+    y: frame.position[1],
+    z: frame.position[2],
+    normalX: Math.sin(rotationY),
+    normalZ: Math.cos(rotationY),
+    rightX: Math.cos(rotationY),
+    rightZ: -Math.sin(rotationY),
+  }
+})
 
 function collidesWithWall(x, z, eyeHeight) {
   const feetY = eyeHeight - 1.65
@@ -25,6 +39,41 @@ function collidesWithWall(x, z, eyeHeight) {
     const dz = z - closestZ
     return dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS
   })
+}
+
+function collidesWithArtwork(x, z, eyeHeight, previousX, previousZ) {
+  const feetY = eyeHeight - 1.65
+  const headY = eyeHeight + 0.15
+  const artworkBottom = ARTWORK_FRAME_HEIGHT / 2 + 0.38
+
+  return ARTWORK_COLLISION_ZONES.some((frame) => {
+    const frameTop = frame.y + ARTWORK_FRAME_HEIGHT / 2
+    const frameBottom = frame.y - artworkBottom
+    if (feetY >= frameTop || headY <= frameBottom) return false
+
+    const dx = x - frame.x
+    const dz = z - frame.z
+    const lateralDistance = dx * frame.rightX + dz * frame.rightZ
+    if (Math.abs(lateralDistance) > ARTWORK_FRAME_WIDTH / 2 + PLAYER_RADIUS) return false
+
+    const frontDistance = dx * frame.normalX + dz * frame.normalZ
+    if (frontDistance < 0 || frontDistance >= ARTWORK_STANDOFF_DISTANCE) return false
+
+    const previousDx = previousX - frame.x
+    const previousDz = previousZ - frame.z
+    const previousDistance = previousDx * frame.normalX + previousDz * frame.normalZ
+    const previousLateral = previousDx * frame.rightX + previousDz * frame.rightZ
+    const enteringStandOff = previousDistance >= ARTWORK_STANDOFF_DISTANCE
+    const movingCloser = frontDistance < previousDistance - 1e-4
+    const enteringFrameWidth = Math.abs(previousLateral) > ARTWORK_FRAME_WIDTH / 2 + PLAYER_RADIUS
+
+    return enteringStandOff || movingCloser || enteringFrameWidth
+  })
+}
+
+function collidesWithGallery(x, z, eyeHeight, previousX, previousZ) {
+  return collidesWithWall(x, z, eyeHeight) ||
+    collidesWithArtwork(x, z, eyeHeight, previousX, previousZ)
 }
 
 const ARTWORK_INTERACTION_DISTANCE = 3.6
@@ -41,14 +90,27 @@ const ARTWORK_IMAGE_WIDTH = 4.28
 const ARTWORK_IMAGE_HEIGHT = 3.28
 const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.25
 
-function PictureLight({ galleryLightsOn }) {
+function PictureLight({ galleryLightTargetRef }) {
   const lightRef = useRef(null)
   const targetRef = useRef(null)
+  const materialRef = useRef(null)
+  const levelRef = useRef(1)
 
   useLayoutEffect(() => {
     if (!lightRef.current || !targetRef.current) return undefined
     lightRef.current.target = targetRef.current
   }, [])
+
+  useFrame((_, delta) => {
+    levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 4, delta)
+    const level = levelRef.current
+    if (materialRef.current) materialRef.current.emissiveIntensity = 2.1 - 1.15 * level
+    if (lightRef.current) {
+      lightRef.current.intensity = 6.8 - 3.2 * level
+      lightRef.current.distance = 7.2 - 1.2 * level
+      lightRef.current.angle = 0.82 - 0.04 * level
+    }
+  })
 
   return (
     <group>
@@ -65,7 +127,8 @@ function PictureLight({ galleryLightsOn }) {
         <meshStandardMaterial
           color="#fff0d2"
           emissive="#fff0d2"
-          emissiveIntensity={galleryLightsOn ? 0.95 : 2.1}
+          emissiveIntensity={0.95}
+          ref={materialRef}
         />
       </mesh>
       <object3D ref={targetRef} position={[0, -0.1, 0.05]} />
@@ -73,9 +136,9 @@ function PictureLight({ galleryLightsOn }) {
         ref={lightRef}
         position={[0, PICTURE_LIGHT_HEIGHT, 0.42]}
         color="#fff0d2"
-        intensity={galleryLightsOn ? 3.6 : 6.8}
-        distance={galleryLightsOn ? 6 : 7.2}
-        angle={galleryLightsOn ? 0.78 : 0.82}
+        intensity={3.6}
+        distance={6}
+        angle={0.78}
         penumbra={0.96}
         decay={2}
       />
@@ -83,7 +146,29 @@ function PictureLight({ galleryLightsOn }) {
   )
 }
 
-function GalleryLightSwitch({ switchRef, galleryLightsOn, onClick }) {
+function GalleryLightSwitch({ switchRef, galleryLightTargetRef, onClick }) {
+  const leverRef = useRef(null)
+  const indicatorMaterialRef = useRef(null)
+  const levelRef = useRef(1)
+  const onColor = useRef(new THREE.Color('#f5c66b'))
+  const offColor = useRef(new THREE.Color('#77736b'))
+  const onEmissive = useRef(new THREE.Color('#f5b94e'))
+  const offEmissive = useRef(new THREE.Color('#000000'))
+
+  useFrame((_, delta) => {
+    levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 8, delta)
+    const level = levelRef.current
+    if (leverRef.current) {
+      leverRef.current.position.y = -0.065 + 0.13 * level
+      leverRef.current.rotation.z = 0.28 - 0.56 * level
+    }
+    if (indicatorMaterialRef.current) {
+      indicatorMaterialRef.current.color.copy(offColor.current).lerp(onColor.current, level)
+      indicatorMaterialRef.current.emissive.copy(offEmissive.current).lerp(onEmissive.current, level)
+      indicatorMaterialRef.current.emissiveIntensity = 0.45 * level
+    }
+  })
+
   return (
     <group
       ref={switchRef}
@@ -101,8 +186,9 @@ function GalleryLightSwitch({ switchRef, galleryLightsOn, onClick }) {
         <meshStandardMaterial color="#393a39" roughness={0.46} metalness={0.12} />
       </mesh>
       <mesh
-        position={[0, galleryLightsOn ? 0.065 : -0.065, 0.13]}
-        rotation={[0, 0, galleryLightsOn ? -0.28 : 0.28]}
+        ref={leverRef}
+        position={[0, 0.065, 0.13]}
+        rotation={[0, 0, -0.28]}
         castShadow
       >
         <boxGeometry args={[0.075, 0.16, 0.055]} />
@@ -111,12 +197,38 @@ function GalleryLightSwitch({ switchRef, galleryLightsOn, onClick }) {
       <mesh position={[0, -0.17, 0.079]}>
         <sphereGeometry args={[0.026, 12, 12]} />
         <meshStandardMaterial
-          color={galleryLightsOn ? '#f5c66b' : '#77736b'}
-          emissive={galleryLightsOn ? '#f5b94e' : '#000000'}
-          emissiveIntensity={galleryLightsOn ? 0.45 : 0}
+          ref={indicatorMaterialRef}
+          color="#f5c66b"
+          emissive="#f5b94e"
+          emissiveIntensity={0.45}
         />
       </mesh>
     </group>
+  )
+}
+
+function ArtworkSurface({ texture, galleryLightTargetRef }) {
+  const materialRef = useRef(null)
+  const levelRef = useRef(1)
+
+  useFrame((_, delta) => {
+    levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 4, delta)
+    if (materialRef.current) materialRef.current.emissiveIntensity = 0.32 - 0.26 * levelRef.current
+  })
+
+  return (
+    <mesh position={[0, 0.035, 0.012]}>
+      <planeGeometry args={[ARTWORK_IMAGE_WIDTH, ARTWORK_IMAGE_HEIGHT]} />
+      <meshStandardMaterial
+        ref={materialRef}
+        map={texture}
+        emissiveMap={texture}
+        emissive="#fff8e9"
+        emissiveIntensity={0.06}
+        roughness={0.72}
+        metalness={0}
+      />
+    </mesh>
   )
 }
 
@@ -191,7 +303,7 @@ function GalleryRoom({
   touchEnabled = false,
   thirdPerson = false,
   controlsPaused = false,
-  galleryLightsOn = true,
+  galleryLightTargetRef,
   activeArtworkId = null,
   onToggleGalleryLights,
   onLightSwitchCandidate,
@@ -429,7 +541,9 @@ function GalleryRoom({
   }, [onToggleGalleryLights])
 
   useFrame((state, delta) => {
-    const speed = 5
+    // Keep the walk/run pace comfortable and give collision resolution a
+    // smaller per-frame step, especially when the visitor is near a wall.
+    const speed = 3.3
     if (!playerPositionRef.current) {
       playerPositionRef.current = camera.position.clone()
     }
@@ -647,10 +761,10 @@ function GalleryRoom({
 
     for (let step = 0; step < substeps; step += 1) {
       const candidateX = resolvedX + stepX
-      if (!collidesWithWall(candidateX, resolvedZ, playerPosition.y)) resolvedX = candidateX
+      if (!collidesWithGallery(candidateX, resolvedZ, playerPosition.y, resolvedX, resolvedZ)) resolvedX = candidateX
 
       const candidateZ = resolvedZ + stepZ
-      if (!collidesWithWall(resolvedX, candidateZ, playerPosition.y)) resolvedZ = candidateZ
+      if (!collidesWithGallery(resolvedX, candidateZ, playerPosition.y, resolvedX, resolvedZ)) resolvedZ = candidateZ
     }
 
     playerPosition.x = resolvedX
@@ -706,7 +820,7 @@ function GalleryRoom({
       if (thirdPersonRef.current) {
         // Shift the third-person camera well clear of the avatar's head while
         // keeping its look target centered on the frame.
-        const shoulderOffset = Math.max(1.5, view.frameWidth * 0.35)
+        const shoulderOffset = Math.max(2.5, view.frameWidth * 0.55)
         view.desiredCameraPosition.addScaledVector(view.frameRight, shoulderOffset)
       }
       const cameraBlend = 1 - Math.exp(-8 * delta)
@@ -807,11 +921,11 @@ function GalleryRoom({
       <GalleryArchitecture
         marbleTexture={marbleTexture}
         marbleHeightTexture={marbleHeightTexture}
-        galleryLightsOn={galleryLightsOn}
+        galleryLightTargetRef={galleryLightTargetRef}
       />
       <GalleryLightSwitch
         switchRef={lightSwitchRef}
-        galleryLightsOn={galleryLightsOn}
+        galleryLightTargetRef={galleryLightTargetRef}
         onClick={handleLightSwitchClick}
       />
       {studentFrames.map((frame, artworkIndex) => (
@@ -824,7 +938,7 @@ function GalleryRoom({
           position={frame.position}
           rotation={frame.rotation}
         >
-          <PictureLight galleryLightsOn={galleryLightsOn} />
+          <PictureLight galleryLightTargetRef={galleryLightTargetRef} />
           <mesh position={[0, 0, -0.12]} castShadow>
             <boxGeometry args={[ARTWORK_FRAME_WIDTH, ARTWORK_FRAME_HEIGHT, 0.16]} />
             <meshStandardMaterial color="#242528" roughness={0.5} metalness={0.14} />
@@ -833,17 +947,7 @@ function GalleryRoom({
             <planeGeometry args={[ARTWORK_FRAME_WIDTH - 0.26, ARTWORK_FRAME_HEIGHT - 0.26]} />
             <meshStandardMaterial color="#eee9df" roughness={0.8} />
           </mesh>
-          <mesh position={[0, 0.035, 0.012]}>
-            <planeGeometry args={[ARTWORK_IMAGE_WIDTH, ARTWORK_IMAGE_HEIGHT]} />
-            <meshStandardMaterial
-              map={artworkTextures[artworkIndex]}
-              emissiveMap={artworkTextures[artworkIndex]}
-              emissive="#fff8e9"
-              emissiveIntensity={galleryLightsOn ? 0.06 : 0.32}
-              roughness={0.72}
-              metalness={0}
-            />
-          </mesh>
+          <ArtworkSurface texture={artworkTextures[artworkIndex]} galleryLightTargetRef={galleryLightTargetRef} />
           <Text
             position={[0, -ARTWORK_FRAME_HEIGHT / 2 - 0.16, 0.045]}
             fontSize={thirdPerson ? 0.24 : 0.16}
@@ -865,4 +969,4 @@ function GalleryRoom({
   )
 }
 
-export default GalleryRoom
+export default memo(GalleryRoom)

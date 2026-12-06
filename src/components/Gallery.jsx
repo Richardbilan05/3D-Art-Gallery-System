@@ -1,17 +1,56 @@
 ﻿import { Canvas } from '@react-three/fiber'
 import { PointerLockControls } from '@react-three/drei'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { memo, useState, useEffect, useRef, useCallback } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
 import { io } from 'socket.io-client'
 import GalleryRoom from './GalleryRoom'
+import ClassmatePair from './ClassmatePair'
 import OtherPlayer from './OtherPlayer'
 import VisitorCharacter from './VisitorCharacter'
 import ChatUI from './ChatUI'
 import MobileControls from './MobileControls'
 import './Gallery.css'
 
-// Use the deployed Socket.IO endpoint in production while keeping the local
-// development server as the fallback.
-const socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:3001')
+const GalleryLighting = memo(function GalleryLighting({ targetRef }) {
+  const lights = useRef({})
+
+  useFrame((_, delta) => {
+    const target = targetRef.current
+    const values = [
+      ['ambient', 0.68, 0.24],
+      ['hemisphere', 0.28, 0.1],
+      ['center', 0.65, 0],
+      ['north', 0.52, 0],
+      ['south', 0.52, 0],
+      ['east', 0.52, 0],
+      ['west', 0.52, 0],
+    ]
+
+    for (const [name, onIntensity, offIntensity] of values) {
+      const light = lights.current[name]
+      if (!light) continue
+      const intensity = offIntensity + (onIntensity - offIntensity) * target
+      light.intensity = THREE.MathUtils.damp(light.intensity, intensity, 4, delta)
+    }
+  })
+
+  return (
+    <>
+      <ambientLight ref={(node) => { lights.current.ambient = node }} intensity={0.68} color="#fffaf2" />
+      <hemisphereLight ref={(node) => { lights.current.hemisphere = node }} args={['#fffdf8', '#d8d0c3', 0.28]} />
+      <pointLight ref={(node) => { lights.current.center = node }} position={[0, 4, 0]} intensity={0.65} color="#fffaf2" />
+      <pointLight ref={(node) => { lights.current.north = node }} position={[0, 3, -15]} intensity={0.52} color="#fff7ed" />
+      <pointLight ref={(node) => { lights.current.south = node }} position={[0, 3, 15]} intensity={0.52} color="#fff7ed" />
+      <pointLight ref={(node) => { lights.current.east = node }} position={[15, 3, 0]} intensity={0.52} color="#fff7ed" />
+      <pointLight ref={(node) => { lights.current.west = node }} position={[-15, 3, 0]} intensity={0.52} color="#fff7ed" />
+    </>
+  )
+})
+
+// The Render test serves the frontend and Socket.IO from one origin. In local
+// development, Vite proxies this same-origin path to the separate Node server.
+const socket = io(import.meta.env.VITE_SOCKET_URL || window.location.origin)
 
 const detectTouchDevice = () => {
   if (typeof window === 'undefined') return false
@@ -36,7 +75,9 @@ function Gallery({ user, onLogout }) {
   })
   const [isTouchDevice, setIsTouchDevice] = useState(detectTouchDevice)
   const [thirdPerson, setThirdPerson] = useState(false)
-  const [galleryLightsOn, setGalleryLightsOn] = useState(true)
+  const galleryLightTargetRef = useRef(1)
+  const lightSwitchPromptRef = useRef(null)
+  const touchModeRef = useRef(isTouchDevice)
   const [sceneReady, setSceneReady] = useState(false)
   const [nearbyLightSwitch, setNearbyLightSwitch] = useState(false)
   const [activeArtworkId, setActiveArtworkId] = useState(null)
@@ -57,7 +98,12 @@ function Gallery({ user, onLogout }) {
   }, [])
 
   const toggleGalleryLights = useCallback(() => {
-    setGalleryLightsOn((lightsOn) => !lightsOn)
+    const nextTarget = galleryLightTargetRef.current > 0.5 ? 0 : 1
+    galleryLightTargetRef.current = nextTarget
+    if (lightSwitchPromptRef.current) {
+      const inputMethod = touchModeRef.current ? 'Tap' : 'Press R'
+      lightSwitchPromptRef.current.textContent = `${inputMethod} to turn area lights ${nextTarget ? 'off' : 'on'}`
+    }
   }, [])
 
   const handleSceneReady = useCallback(() => {
@@ -67,6 +113,10 @@ function Gallery({ user, onLogout }) {
   const latestLocalChatMessage = [...chatMessages]
     .reverse()
     .find((message) => message.playerId === user.id || message.playerId === socket.id)
+
+  useEffect(() => {
+    touchModeRef.current = isTouchDevice
+  }, [isTouchDevice])
 
   useEffect(() => {
     if (activeArtworkId && document.pointerLockElement) {
@@ -185,11 +235,11 @@ function Gallery({ user, onLogout }) {
     }
   }
 
-  const handleMove = (position, characterState = {}) => {
+  const handleMove = useCallback((position, characterState = {}) => {
     setMyPosition(position)
     setMyCharacterState(characterState)
     socket.emit('move', { position, ...characterState })
-  }
+  }, [])
 
   return (
     <div className={`gallery-container${activeArtworkId ? ' frame-collection-open' : ''}`}>
@@ -204,21 +254,14 @@ function Gallery({ user, onLogout }) {
       </button>
 
       <Canvas shadows camera={{ position: [0, 1.8, 5], fov: 75 }}>
-        {/* Soft global fill stays on so the galleries never go black. */}
-        <ambientLight intensity={galleryLightsOn ? 0.68 : 0.24} color="#fffaf2" />
-        <hemisphereLight args={['#fffdf8', '#d8d0c3', galleryLightsOn ? 0.28 : 0.1]} />
-        <pointLight position={[0, 4, 0]} intensity={galleryLightsOn ? 0.65 : 0} color="#fffaf2" />
-        <pointLight position={[15, 3, 0]} intensity={galleryLightsOn ? 0.52 : 0} color="#fff7ed" />
-        <pointLight position={[-15, 3, 0]} intensity={galleryLightsOn ? 0.52 : 0} color="#fff7ed" />
-        <pointLight position={[0, 3, 15]} intensity={galleryLightsOn ? 0.52 : 0} color="#fff7ed" />
-        <pointLight position={[0, 3, -15]} intensity={galleryLightsOn ? 0.52 : 0} color="#fff7ed" />
+        <GalleryLighting targetRef={galleryLightTargetRef} />
         
         <GalleryRoom
           onPositionChange={handleMove}
           inputRef={inputRef}
           touchEnabled={isTouchDevice}
           thirdPerson={thirdPerson}
-          galleryLightsOn={galleryLightsOn}
+          galleryLightTargetRef={galleryLightTargetRef}
           activeArtworkId={activeArtworkId}
           onToggleGalleryLights={toggleGalleryLights}
           onLightSwitchCandidate={setNearbyLightSwitch}
@@ -226,19 +269,20 @@ function Gallery({ user, onLogout }) {
           onReady={handleSceneReady}
         />
 
-        {thirdPerson && (
-          <VisitorCharacter
-            isLocal
-            player={{
-              id: user.id,
-              displayName: user.displayName,
-              avatarType: user.avatarType,
-              position: myPosition,
-              ...myCharacterState,
-            }}
-            chatMessage={latestLocalChatMessage}
-          />
-        )}
+        <ClassmatePair />
+
+        <VisitorCharacter
+          isLocal
+          visible={thirdPerson}
+          player={{
+            id: user.id,
+            displayName: user.displayName,
+            avatarType: user.avatarType,
+            position: myPosition,
+            ...myCharacterState,
+          }}
+          chatMessage={latestLocalChatMessage}
+        />
         
         {Object.entries(players).map(([id, player]) => (
           id !== socket.id && (
@@ -258,10 +302,8 @@ function Gallery({ user, onLogout }) {
       {isTouchDevice && <MobileControls inputRef={inputRef} />}
 
       {nearbyLightSwitch && !activeArtworkId && (
-        <div className="artwork-interaction-prompt light-switch-prompt" role="status">
-          {isTouchDevice
-            ? `Tap the switch to turn area lights ${galleryLightsOn ? 'off' : 'on'}`
-            : `Press R to turn area lights ${galleryLightsOn ? 'off' : 'on'}`}
+        <div ref={lightSwitchPromptRef} className="artwork-interaction-prompt light-switch-prompt" role="status">
+          {`${isTouchDevice ? 'Tap' : 'Press R'} to turn area lights ${galleryLightTargetRef.current > 0.5 ? 'off' : 'on'}`}
         </div>
       )}
 

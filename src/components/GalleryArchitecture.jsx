@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { useMemo } from 'react'
+import { memo, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import { GALLERY_DIMENSIONS, GALLERY_WALLS, STAIR_LAYOUT } from '../data/galleryLayout'
 
 const stoneMaterial = {
@@ -35,6 +36,10 @@ const westFloorCenterX = (GALLERY_DIMENSIONS.minX + STAIR_LAYOUT.minX) / 2
 const eastFloorCenterX = (STAIR_LAYOUT.maxX + GALLERY_DIMENSIONS.maxX) / 2
 const southFloorCenterZ = (GALLERY_DIMENSIONS.minZ + STAIR_LAYOUT.minZ) / 2
 const northFloorCenterZ = (STAIR_LAYOUT.maxZ + GALLERY_DIMENSIONS.maxZ) / 2
+const CEILING_LIGHT_ON = new THREE.Color('#fff6e6')
+const CEILING_LIGHT_OFF = new THREE.Color('#625f59')
+const CEILING_EMISSIVE_ON = new THREE.Color('#fff1d9')
+const CEILING_EMISSIVE_OFF = new THREE.Color('#000000')
 
 function FloorTile({ marbleTexture, marbleHeightTexture, width, length, positionY, centerX, centerZ }) {
   const geometry = useMemo(() => {
@@ -109,29 +114,77 @@ function GalleryWall({ wall }) {
   )
 }
 
-function CeilingLights({ y, prefix, enabled = true }) {
+function CeilingLights({ y, prefix, lightTargetRef, enabled = true }) {
   const rows = [-21, -7, 7, 21]
-  return rows.flatMap((x, rowIndex) => rows.map((z, columnIndex) => (
+  const materialsRef = useRef([])
+  const pointLightsRef = useRef([])
+  const levelRef = useRef(enabled ? 1 : 0)
+  const fixtures = rows.flatMap((x, rowIndex) => rows.map((z, columnIndex) => ({
+    x,
+    z,
+    index: rowIndex * rows.length + columnIndex,
+    hasPointLight: (rowIndex + columnIndex) % 2 === 0,
+  })))
+
+  useFrame((_, delta) => {
+    if (!lightTargetRef) return
+    levelRef.current = THREE.MathUtils.damp(levelRef.current, lightTargetRef.current, 4, delta)
+    const level = levelRef.current
+    for (const material of materialsRef.current) {
+      if (!material) continue
+      material.color.copy(CEILING_LIGHT_OFF).lerp(CEILING_LIGHT_ON, level)
+      material.emissive.copy(CEILING_EMISSIVE_OFF).lerp(CEILING_EMISSIVE_ON, level)
+      material.emissiveIntensity = 0.52 * level
+    }
+    for (const light of pointLightsRef.current) {
+      if (light) light.intensity = 0.8 * level
+    }
+  })
+
+  return fixtures.map(({ x, z, index, hasPointLight }) => (
     <group key={`${prefix}-${x}-${z}`} position={[x, y, z]}>
       <mesh>
         <boxGeometry args={[8, 0.045, 0.14]} />
         <meshStandardMaterial
+          ref={(node) => { materialsRef.current[index] = node }}
           color={enabled ? '#fff6e6' : '#625f59'}
           emissive={enabled ? '#fff1d9' : '#000000'}
           emissiveIntensity={enabled ? 0.52 : 0}
         />
       </mesh>
-      {enabled && (rowIndex + columnIndex) % 2 === 0 && (
+      {hasPointLight && (
         <pointLight
+          ref={(node) => { pointLightsRef.current[index] = node }}
           position={[0, -0.2, 0]}
           color="#fff3df"
-          intensity={0.8}
+          intensity={enabled ? 0.8 : 0}
           distance={19}
           decay={1.45}
         />
       )}
     </group>
-  )))
+  ))
+}
+
+function GalleryFillLights({ targetRef }) {
+  const keyLightRef = useRef(null)
+  useFrame((_, delta) => {
+    if (keyLightRef.current) {
+      keyLightRef.current.intensity = THREE.MathUtils.damp(
+        keyLightRef.current.intensity,
+        1.1 * targetRef.current,
+        4,
+        delta
+      )
+    }
+  })
+
+  return (
+    <>
+      <pointLight ref={keyLightRef} position={[0, 5.4, 0]} color="#fff6e8" intensity={1.1} distance={70} decay={1.6} />
+      <pointLight position={[0, 10.8, 0]} color="#fff6e8" intensity={0.72} distance={70} decay={1.6} />
+    </>
+  )
 }
 
 function Staircase({ marbleTexture, marbleHeightTexture }) {
@@ -203,7 +256,7 @@ function Staircase({ marbleTexture, marbleHeightTexture }) {
   )
 }
 
-function GalleryArchitecture({ marbleTexture, marbleHeightTexture, galleryLightsOn }) {
+function GalleryArchitecture({ marbleTexture, marbleHeightTexture, galleryLightTargetRef }) {
   return (
     <group name="expanded-gallery-architecture">
       {/* One continuous ground floor eliminates the open edges from the old layout. */}
@@ -222,17 +275,16 @@ function GalleryArchitecture({ marbleTexture, marbleHeightTexture, galleryLights
       <CeilingTile width={stairOpeningWidth} length={northFloorLength} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={northFloorCenterZ} />
       <CeilingTile width={56} length={56} positionY={GALLERY_DIMENSIONS.upperCeiling} centerX={0} centerZ={0} />
 
-      <CeilingLights y={GALLERY_DIMENSIONS.groundCeiling - 0.08} prefix="ground-linear-light" enabled={galleryLightsOn} />
+      <CeilingLights y={GALLERY_DIMENSIONS.groundCeiling - 0.08} prefix="ground-linear-light" lightTargetRef={galleryLightTargetRef} />
       <CeilingLights y={GALLERY_DIMENSIONS.upperCeiling - 0.08} prefix="upper-linear-light" />
 
       {/* Perimeter, room dividers, and collision use the same wall footprint list. */}
       {GALLERY_WALLS.map((wall) => <GalleryWall key={wall.id} wall={wall} />)}
 
-      <pointLight position={[0, 5.4, 0]} color="#fff6e8" intensity={galleryLightsOn ? 1.1 : 0} distance={70} decay={1.6} />
-      <pointLight position={[0, 10.8, 0]} color="#fff6e8" intensity={0.72} distance={70} decay={1.6} />
+      <GalleryFillLights targetRef={galleryLightTargetRef} />
       <Staircase marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} />
     </group>
   )
 }
 
-export default GalleryArchitecture
+export default memo(GalleryArchitecture)

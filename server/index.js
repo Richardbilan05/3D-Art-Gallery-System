@@ -1,8 +1,25 @@
 const express = require('express')
 const http = require('http')
+const fs = require('fs')
+const path = require('path')
 const { Server } = require('socket.io')
 
 const app = express()
+const distPath = path.join(__dirname, '..', 'dist')
+
+app.get('/healthz', (_req, res) => {
+  res.status(200).send('ok')
+})
+
+if (fs.existsSync(path.join(distPath, 'index.html'))) {
+  app.use(express.static(distPath))
+  app.get('*', (_req, res, next) => {
+    res.sendFile(path.join(distPath, 'index.html'), (error) => {
+      if (error) next(error)
+    })
+  })
+}
+
 const server = http.createServer(app)
 const io = new Server(server, {
   cors: {

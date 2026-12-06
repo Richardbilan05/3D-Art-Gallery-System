@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: virtual-art-gallery-test
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npm run server
+    healthCheckPath: /healthz
+    envVars:
+      - key: CLIENT_ORIGIN
+        fromService:
+          type: web
+          name: virtual-art-gallery-test
+          envVarKey: RENDER_EXTERNAL_URL
