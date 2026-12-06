@@ -1,0 +1,868 @@
+﻿import { useRef, useEffect, useLayoutEffect } from 'react'
+import { useFrame, useThree, useLoader } from '@react-three/fiber'
+import { Text } from '@react-three/drei'
+import * as THREE from 'three'
+import { studentFrames } from '../data/studentFrames'
+import { GALLERY_WALLS, GALLERY_DIMENSIONS, STAIR_LAYOUT } from '../data/galleryLayout'
+import GalleryArchitecture from './GalleryArchitecture'
+import ArtworkFrameExperience from './ArtworkFrameExperience'
+
+// Collision footprints for the visible wall boxes. Keeping these in the same
+// coordinate system as the meshes prevents the camera from entering walls or
+// exposing the unfinished rooms behind them.
+const PLAYER_RADIUS = 0.45
+const GALLERY_COLLIDERS = GALLERY_WALLS
+
+function collidesWithWall(x, z, eyeHeight) {
+  const feetY = eyeHeight - 1.65
+  const headY = eyeHeight + 0.15
+
+  return GALLERY_COLLIDERS.some((wall) => {
+    if (feetY >= wall.maxY || headY <= wall.minY) return false
+    const closestX = THREE.MathUtils.clamp(x, wall.minX, wall.maxX)
+    const closestZ = THREE.MathUtils.clamp(z, wall.minZ, wall.maxZ)
+    const dx = x - closestX
+    const dz = z - closestZ
+    return dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS
+  })
+}
+
+const ARTWORK_INTERACTION_DISTANCE = 3.6
+const ARTWORK_FRONT_DOT = 0.08
+const ARTWORK_VIEW_MARGIN = 1.22
+const THIRD_PERSON_FRAME_CLEARANCE = 2
+const WALKABLE_HEIGHT_SMOOTHING = 32
+// Raise the visitor's viewpoint slightly so the large exhibition pieces read
+// comfortably before the proximity interaction opens their collection.
+const CAMERA_EYE_HEIGHT_OFFSET = 0.45
+const ARTWORK_FRAME_WIDTH = 4.8
+const ARTWORK_FRAME_HEIGHT = 3.8
+const ARTWORK_IMAGE_WIDTH = 4.28
+const ARTWORK_IMAGE_HEIGHT = 3.28
+const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.25
+
+function PictureLight({ galleryLightsOn }) {
+  const lightRef = useRef(null)
+  const targetRef = useRef(null)
+
+  useLayoutEffect(() => {
+    if (!lightRef.current || !targetRef.current) return undefined
+    lightRef.current.target = targetRef.current
+  }, [])
+
+  return (
+    <group>
+      <mesh position={[0, PICTURE_LIGHT_HEIGHT + 0.04, 0.08]}>
+        <boxGeometry args={[0.08, 0.08, 0.24]} />
+        <meshStandardMaterial color="#282a2d" metalness={0.5} roughness={0.42} />
+      </mesh>
+      <mesh position={[0, PICTURE_LIGHT_HEIGHT, 0.24]}>
+        <boxGeometry args={[1.4, 0.055, 0.12]} />
+        <meshStandardMaterial color="#303236" metalness={0.48} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, PICTURE_LIGHT_HEIGHT - 0.035, 0.24]}>
+        <boxGeometry args={[1.26, 0.018, 0.08]} />
+        <meshStandardMaterial
+          color="#fff0d2"
+          emissive="#fff0d2"
+          emissiveIntensity={galleryLightsOn ? 0.95 : 2.1}
+        />
+      </mesh>
+      <object3D ref={targetRef} position={[0, -0.1, 0.05]} />
+      <spotLight
+        ref={lightRef}
+        position={[0, PICTURE_LIGHT_HEIGHT, 0.42]}
+        color="#fff0d2"
+        intensity={galleryLightsOn ? 3.6 : 6.8}
+        distance={galleryLightsOn ? 6 : 7.2}
+        angle={galleryLightsOn ? 0.78 : 0.82}
+        penumbra={0.96}
+        decay={2}
+      />
+    </group>
+  )
+}
+
+function GalleryLightSwitch({ switchRef, galleryLightsOn, onClick }) {
+  return (
+    <group
+      ref={switchRef}
+      name="gallery-area-light-switch"
+      position={[13.6, 1.65, 8.2]}
+      rotation={[0, -Math.PI / 2, 0]}
+      onClick={onClick}
+    >
+      <mesh position={[0, 0, 0.03]} castShadow>
+        <boxGeometry args={[0.34, 0.48, 0.08]} />
+        <meshStandardMaterial color="#e6e0d5" roughness={0.62} />
+      </mesh>
+      <mesh position={[0, 0, 0.085]} castShadow>
+        <boxGeometry args={[0.12, 0.26, 0.045]} />
+        <meshStandardMaterial color="#393a39" roughness={0.46} metalness={0.12} />
+      </mesh>
+      <mesh
+        position={[0, galleryLightsOn ? 0.065 : -0.065, 0.13]}
+        rotation={[0, 0, galleryLightsOn ? -0.28 : 0.28]}
+        castShadow
+      >
+        <boxGeometry args={[0.075, 0.16, 0.055]} />
+        <meshStandardMaterial color="#f3eee4" roughness={0.42} />
+      </mesh>
+      <mesh position={[0, -0.17, 0.079]}>
+        <sphereGeometry args={[0.026, 12, 12]} />
+        <meshStandardMaterial
+          color={galleryLightsOn ? '#f5c66b' : '#77736b'}
+          emissive={galleryLightsOn ? '#f5b94e' : '#000000'}
+          emissiveIntensity={galleryLightsOn ? 0.45 : 0}
+        />
+      </mesh>
+    </group>
+  )
+}
+
+// Eye height for the actual stair meshes. The player position stores eye
+// height, while the visible avatar is placed 1.8 units below it.
+function getStairEyeHeight(worldZ) {
+  if (worldZ < STAIR_LAYOUT.minZ + STAIR_LAYOUT.approachLength) return 1.8
+  // Each tread rises by 0.5m and ends exactly at the upper-floor elevation.
+  // The top landing starts after the final 0.7m tread run.
+  if (worldZ < STAIR_LAYOUT.minZ + STAIR_LAYOUT.approachLength + STAIR_LAYOUT.treadRun * STAIR_LAYOUT.steps) {
+    const stepIndex = THREE.MathUtils.clamp(
+      Math.floor((worldZ - (STAIR_LAYOUT.minZ + STAIR_LAYOUT.approachLength)) / STAIR_LAYOUT.treadRun),
+      0,
+      STAIR_LAYOUT.steps - 1
+    )
+    return 1.8 + (stepIndex + 1) * STAIR_LAYOUT.rise
+  }
+  return GALLERY_DIMENSIONS.floorHeight + 1.8
+}
+
+function isEditableTarget(target) {
+  return typeof HTMLElement !== 'undefined' && target instanceof HTMLElement && (
+    target.isContentEditable ||
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  )
+}
+
+function keepCameraUpright(camera) {
+  camera.up.set(0, 1, 0)
+  camera.rotation.order = 'YXZ'
+
+  // Preserve the viewing direction while discarding any accumulated roll.
+  // This keeps both the avatar and the frame-mounted HTML upright when the
+  // visitor switches between first- and third-person views.
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize()
+  const yaw = Math.atan2(-forward.x, -forward.z)
+  const pitch = Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1))
+  camera.rotation.set(
+    THREE.MathUtils.clamp(pitch, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05),
+    yaw,
+    0,
+    'YXZ'
+  )
+  camera.updateMatrixWorld()
+}
+
+function keepViewInsideGallery(origin, direction, desiredDistance, scratch) {
+  const ray = scratch.ray.set(origin, direction)
+  let safeDistance = desiredDistance
+
+  for (const wall of GALLERY_COLLIDERS) {
+    if (origin.y < wall.minY || origin.y > wall.maxY) continue
+    scratch.wallBounds.min.set(wall.minX, wall.minY, wall.minZ)
+    scratch.wallBounds.max.set(wall.maxX, wall.maxY, wall.maxZ)
+    const hit = ray.intersectBox(scratch.wallBounds, scratch.wallHit)
+    if (!hit) continue
+
+    const hitDistance = origin.distanceTo(hit)
+    // Ignore the mounting wall immediately behind the frame, but keep the
+    // camera on the room side of any wall further along the viewing ray.
+    if (hitDistance > 0.55 && hitDistance < safeDistance) {
+      safeDistance = Math.max(1.8, hitDistance - 0.42)
+    }
+  }
+
+  return safeDistance
+}
+
+function GalleryRoom({
+  onPositionChange,
+  inputRef,
+  touchEnabled = false,
+  thirdPerson = false,
+  controlsPaused = false,
+  galleryLightsOn = true,
+  activeArtworkId = null,
+  onToggleGalleryLights,
+  onLightSwitchCandidate,
+  onArtworkCandidate,
+  onReady,
+}) {
+  const { camera, gl } = useThree()
+  const artworkTextures = useLoader(THREE.TextureLoader, studentFrames.map((artwork) => artwork.image))
+  const marbleTexture = useLoader(THREE.TextureLoader, '/images/marble-floor.svg')
+  const marbleHeightTexture = useLoader(THREE.TextureLoader, '/images/marble-floor-height.svg')
+  artworkTextures.forEach((texture) => {
+    texture.colorSpace = THREE.SRGBColorSpace
+  })
+
+  useLayoutEffect(() => {
+    for (const [texture, colorSpace] of [
+      [marbleTexture, THREE.SRGBColorSpace],
+      [marbleHeightTexture, THREE.NoColorSpace],
+    ]) {
+      texture.colorSpace = colorSpace
+      texture.wrapS = THREE.ClampToEdgeWrapping
+      texture.wrapT = THREE.ClampToEdgeWrapping
+      texture.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy())
+      texture.magFilter = THREE.LinearFilter
+      texture.minFilter = THREE.LinearMipmapLinearFilter
+      texture.generateMipmaps = true
+      texture.needsUpdate = true
+    }
+  }, [gl, marbleHeightTexture, marbleTexture])
+
+  useEffect(() => {
+    onReady?.()
+  }, [onReady])
+  const moveForward = useRef(false)
+  const moveBackward = useRef(false)
+  const moveLeft = useRef(false)
+  const moveRight = useRef(false)
+  const lastPosition = useRef([0, 0, 0])
+  const playerPositionRef = useRef(null)
+  const thirdPersonRef = useRef(thirdPerson)
+  const lastCharacterState = useRef({ isMoving: false, isJumping: false, rotationY: 0 })
+  const characterRotation = useRef(0)
+  const isJumping = useRef(false)
+  const jumpVelocity = useRef(0)
+  const artworkRefs = useRef(new Map())
+  const lightSwitchRef = useRef(null)
+  const nearbyArtworkRef = useRef(null)
+  const nearbyLightSwitchRef = useRef(false)
+  const lightSwitchWorldPosition = useRef(new THREE.Vector3())
+  const controlsPausedRef = useRef(controlsPaused)
+  const interactionRaycaster = useRef(new THREE.Raycaster())
+  const interactionVectors = useRef({
+    interactionOrigin: new THREE.Vector3(),
+    artworkPosition: new THREE.Vector3(),
+    toArtwork: new THREE.Vector3(),
+    artworkNormal: new THREE.Vector3(),
+    toCamera: new THREE.Vector3(),
+    cameraForward: new THREE.Vector3(),
+    artworkQuaternion: new THREE.Quaternion(),
+  })
+  const artworkViewVectors = useRef({
+    framePosition: new THREE.Vector3(),
+    frameSize: new THREE.Vector3(),
+    frameNormal: new THREE.Vector3(),
+    frameRight: new THREE.Vector3(),
+    frameQuaternion: new THREE.Quaternion(),
+    cameraForward: new THREE.Vector3(),
+    cameraSide: new THREE.Vector3(),
+    desiredCameraPosition: new THREE.Vector3(),
+    frameBounds: new THREE.Box3(),
+    wallBounds: new THREE.Box3(),
+    wallHit: new THREE.Vector3(),
+    ray: new THREE.Ray(),
+    currentCameraQuaternion: new THREE.Quaternion(),
+    targetCameraQuaternion: new THREE.Quaternion(),
+    preFocusCameraQuaternion: new THREE.Quaternion(),
+    cachedArtworkId: null,
+    cachedAspect: 0,
+    cachedThirdPerson: null,
+    fitDistance: 0,
+    frameWidth: 0,
+  })
+  const framingArtworkRef = useRef(false)
+  const artworkFocusActiveRef = useRef(false)
+
+  useEffect(() => {
+    controlsPausedRef.current = controlsPaused
+  }, [controlsPaused])
+
+  useEffect(() => {
+    thirdPersonRef.current = thirdPerson
+    keepCameraUpright(camera)
+    if (!thirdPerson && playerPositionRef.current) {
+      camera.position.set(
+        playerPositionRef.current.x,
+        playerPositionRef.current.y + CAMERA_EYE_HEIGHT_OFFSET,
+        playerPositionRef.current.z
+      )
+    }
+  }, [camera, thirdPerson])
+
+  const isArtworkInteractable = (artwork) => {
+    const artworkGroup = artworkRefs.current.get(artwork.id)
+    if (!artworkGroup) return false
+
+    const {
+      interactionOrigin,
+      artworkPosition,
+      toArtwork,
+      artworkNormal,
+      toCamera,
+      artworkQuaternion,
+    } = interactionVectors.current
+
+    if (playerPositionRef.current) {
+      interactionOrigin.copy(playerPositionRef.current)
+    } else {
+      interactionOrigin.copy(camera.position)
+    }
+
+    artworkGroup.getWorldPosition(artworkPosition)
+    toArtwork.subVectors(artworkPosition, interactionOrigin)
+    const distance = toArtwork.length()
+    if (distance > ARTWORK_INTERACTION_DISTANCE || distance < 0.01) return false
+
+    artworkNormal.set(0, 0, 1).applyQuaternion(artworkGroup.getWorldQuaternion(artworkQuaternion)).normalize()
+    toCamera.subVectors(interactionOrigin, artworkPosition).normalize()
+    // Accept visitors anywhere in front of the display. The camera will turn
+    // toward the piece, so they do not need to arrive already looking at it.
+    if (artworkNormal.dot(toCamera) < ARTWORK_FRONT_DOT) return false
+
+    // Do not require a direct camera or raycast line-of-sight here. An angled
+    // approach can be visually corrected by the framing camera; the front-side
+    // and proximity checks above keep the selection on the intended wall.
+    return true
+  }
+
+  const findNearestArtwork = () => {
+    // Proximity must follow the visitor, not the camera. During automatic
+    // framing the camera moves independently; using it here would make the
+    // target flicker in and out of range and cause a repeated camera bump.
+    const interactionOrigin = playerPositionRef.current ?? camera.position
+    if (activeArtworkId) {
+      const currentArtwork = studentFrames.find((artwork) => artwork.id === activeArtworkId)
+      if (currentArtwork && isArtworkInteractable(currentArtwork)) return currentArtwork
+    }
+    const candidates = studentFrames
+      .filter((artwork) => isArtworkInteractable(artwork))
+      .sort((first, second) => {
+        const firstGroup = artworkRefs.current.get(first.id)
+        const secondGroup = artworkRefs.current.get(second.id)
+        const firstDistance = firstGroup?.position.distanceTo(interactionOrigin) ?? Infinity
+        const secondDistance = secondGroup?.position.distanceTo(interactionOrigin) ?? Infinity
+        return firstDistance - secondDistance
+      })
+    return candidates[0] ?? null
+  }
+
+  const isLightSwitchFromTap = (clientX, clientY) => {
+    const bounds = gl.domElement.getBoundingClientRect()
+    if (!bounds.width || !bounds.height || !lightSwitchRef.current) return false
+
+    const pointer = new THREE.Vector2(
+      ((clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((clientY - bounds.top) / bounds.height) * 2 + 1
+    )
+    const raycaster = interactionRaycaster.current
+    raycaster.setFromCamera(pointer, camera)
+    raycaster.far = Infinity
+    return raycaster.intersectObject(lightSwitchRef.current, true).length > 0
+  }
+
+  const handleLightSwitchClick = (event) => {
+    event.stopPropagation()
+    if (!controlsPausedRef.current && nearbyLightSwitchRef.current) {
+      onToggleGalleryLights?.()
+    }
+  }
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (controlsPausedRef.current) return
+      if (typeof HTMLElement !== 'undefined' && event.target instanceof HTMLElement &&
+          event.target.closest('[data-frame-collection-scroll="true"]')) return
+      if (isEditableTarget(event.target)) return
+
+      if (event.code === 'KeyR') {
+        if (event.repeat) return
+        if (nearbyLightSwitchRef.current) {
+          event.preventDefault()
+          onToggleGalleryLights?.()
+        }
+        return
+      }
+
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp': moveForward.current = true; event.preventDefault(); break
+        case 'KeyS':
+        case 'ArrowDown': moveBackward.current = true; event.preventDefault(); break
+        case 'KeyA':
+        case 'ArrowLeft': moveLeft.current = true; event.preventDefault(); break
+        case 'KeyD':
+        case 'ArrowRight': moveRight.current = true; event.preventDefault(); break
+        case 'Space': 
+          event.preventDefault()
+          if (!isJumping.current) {
+            isJumping.current = true
+            jumpVelocity.current = 8
+          }
+          break
+      }
+    }
+
+    const handleKeyUp = (event) => {
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp': moveForward.current = false; break
+        case 'KeyS':
+        case 'ArrowDown': moveBackward.current = false; break
+        case 'KeyA':
+        case 'ArrowLeft': moveLeft.current = false; break
+        case 'KeyD':
+        case 'ArrowRight': moveRight.current = false; break
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('keyup', handleKeyUp)
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('keyup', handleKeyUp)
+    }
+  }, [onToggleGalleryLights])
+
+  useFrame((state, delta) => {
+    const speed = 5
+    if (!playerPositionRef.current) {
+      playerPositionRef.current = camera.position.clone()
+    }
+    const playerPosition = playerPositionRef.current
+
+    if (controlsPausedRef.current) {
+      moveForward.current = false
+      moveBackward.current = false
+      moveLeft.current = false
+      moveRight.current = false
+      isJumping.current = false
+      jumpVelocity.current = 0
+      if (inputRef?.current) {
+        inputRef.current.moveX = 0
+        inputRef.current.moveY = 0
+        inputRef.current.lookDeltaX = 0
+        inputRef.current.lookDeltaY = 0
+        inputRef.current.jumpRequested = false
+      }
+      return
+    }
+
+    if (inputRef?.current?.tapRequested) {
+      const { tapX, tapY } = inputRef.current
+      inputRef.current.tapRequested = false
+      if (nearbyLightSwitchRef.current && isLightSwitchFromTap(tapX, tapY)) {
+        onToggleGalleryLights?.()
+      }
+    }
+
+    const nearbyArtwork = findNearestArtwork()
+    const nearbyArtworkId = nearbyArtwork?.id ?? null
+    if (nearbyArtworkRef.current !== nearbyArtworkId) {
+      nearbyArtworkRef.current = nearbyArtworkId
+      onArtworkCandidate?.(nearbyArtworkId)
+    }
+
+    const interactionOrigin = thirdPersonRef.current ? playerPosition : camera.position
+    const switchDistance = lightSwitchRef.current
+      ? lightSwitchRef.current.getWorldPosition(lightSwitchWorldPosition.current).distanceTo(interactionOrigin)
+      : Infinity
+    const isNearLightSwitch = switchDistance <= 2.3
+    if (nearbyLightSwitchRef.current !== isNearLightSwitch) {
+      nearbyLightSwitchRef.current = isNearLightSwitch
+      onLightSwitchCandidate?.(isNearLightSwitch)
+    }
+
+    // Touch dragging and desktop pointer lock share one upright yaw/pitch
+    // camera. Never carry roll between first- and third-person modes.
+    camera.rotation.order = 'YXZ'
+    camera.rotation.x = THREE.MathUtils.clamp(
+      camera.rotation.x,
+      -Math.PI / 2 + 0.05,
+      Math.PI / 2 - 0.05
+    )
+    camera.rotation.z = 0
+
+    if (touchEnabled && inputRef?.current) {
+      const { lookDeltaX = 0, lookDeltaY = 0 } = inputRef.current
+      if (lookDeltaX || lookDeltaY) {
+        camera.rotation.y -= lookDeltaX * 0.003
+        camera.rotation.x -= lookDeltaY * 0.003
+        camera.rotation.x = THREE.MathUtils.clamp(
+          camera.rotation.x,
+          -Math.PI / 2 + 0.05,
+          Math.PI / 2 - 0.05
+        )
+        inputRef.current.lookDeltaX = 0
+        inputRef.current.lookDeltaY = 0
+      }
+
+      if (inputRef.current.jumpRequested) {
+        if (!isJumping.current) {
+          isJumping.current = true
+          jumpVelocity.current = 8
+        }
+        inputRef.current.jumpRequested = false
+      }
+    }
+
+    // Get camera's forward and right vectors
+    const forward = new THREE.Vector3()
+    const right = new THREE.Vector3()
+    camera.getWorldDirection(forward)
+    forward.y = 0
+    forward.normalize()
+    right.crossVectors(forward, new THREE.Vector3(0, 1, 0))
+    
+    // Calculate movement direction based on camera orientation
+    const moveDir = new THREE.Vector3(0, 0, 0)
+    
+    if (moveForward.current) moveDir.add(forward)
+    if (moveBackward.current) moveDir.sub(forward)
+    if (moveLeft.current) moveDir.sub(right)
+    if (moveRight.current) moveDir.add(right)
+
+    if (touchEnabled && inputRef?.current) {
+      const { moveX = 0, moveY = 0 } = inputRef.current
+      moveDir.addScaledVector(right, moveX)
+      // A joystick pushed upward has a negative Y value, so invert it for
+      // the camera's forward direction.
+      moveDir.addScaledVector(forward, -moveY)
+    }
+    
+    const isMoving = moveDir.lengthSq() > 0.0001
+    if (isMoving) {
+      moveDir.normalize()
+      characterRotation.current = Math.atan2(moveDir.x, moveDir.z)
+    }
+    
+    // Apply movement with collision detection
+    const moveAmount = moveDir.multiplyScalar(speed * delta)
+    const newX = playerPosition.x + moveAmount.x
+    const newZ = playerPosition.z + moveAmount.z
+    const isInStairwell = newX > STAIR_LAYOUT.minX && newX < STAIR_LAYOUT.maxX &&
+      newZ > STAIR_LAYOUT.minZ && newZ < STAIR_LAYOUT.maxZ
+    
+    // Wall collision is resolved once below from the same AABBs used by the
+    // visible scene. Keeping one resolver avoids stale doorway checks creating
+    // invisible barriers in the middle of the passage.
+    
+    // Handle stairs and second floor height
+    // Follow the same expanded landing and stair footprint used by the scene.
+    if (isInStairwell) {
+      const stairGroundY = getStairEyeHeight(newZ)
+      
+      // Apply jump physics on stairs
+      if (isJumping.current) {
+        jumpVelocity.current -= 20 * delta // Gravity
+        playerPosition.y += jumpVelocity.current * delta
+        
+        // Check if landed on stairs
+        if (playerPosition.y <= stairGroundY) {
+          playerPosition.y = stairGroundY
+          isJumping.current = false
+          jumpVelocity.current = 0
+        }
+      } else {
+        // Settle quickly onto each tread instead of snapping by a full step;
+        // this removes the visible bounce while keeping the avatar supported.
+        playerPosition.y = THREE.MathUtils.damp(
+          playerPosition.y,
+          stairGroundY,
+          WALKABLE_HEIGHT_SMOOTHING,
+          delta
+        )
+      }
+    }
+    
+    // The former z=3..13 auxiliary hallway was duplicate geometry and blocked
+    // the real route, so it has no collision volume anymore.
+    // Second floor (full structure at y=4, check if player is high enough and NOT on staircase)
+    // Also prevent walking through floor opening above staircase
+    if (playerPosition.y > GALLERY_DIMENSIONS.floorHeight && !isInStairwell) {
+      // Apply jump physics on second floor
+      if (isJumping.current) {
+        jumpVelocity.current -= 20 * delta // Gravity
+        playerPosition.y += jumpVelocity.current * delta
+        
+        // Check if landed on second floor
+        if (playerPosition.y <= GALLERY_DIMENSIONS.floorHeight + 1.8) {
+          playerPosition.y = GALLERY_DIMENSIONS.floorHeight + 1.8
+          isJumping.current = false
+          jumpVelocity.current = 0
+        }
+      } else {
+        playerPosition.y = THREE.MathUtils.damp(
+          playerPosition.y,
+          GALLERY_DIMENSIONS.floorHeight + 1.8,
+          WALKABLE_HEIGHT_SMOOTHING,
+          delta
+        )
+      }
+      
+      // Prevent walking through floor opening above staircase on second floor
+      if (isInStairwell) {
+        moveAmount.z = 0
+        moveAmount.x = 0
+      }
+      
+    }
+    // Ground floor (not on staircase and not on second floor)
+    if (playerPosition.y <= GALLERY_DIMENSIONS.floorHeight && !isInStairwell) {
+      // Apply jump physics
+      if (isJumping.current) {
+        jumpVelocity.current -= 20 * delta // Gravity
+        playerPosition.y += jumpVelocity.current * delta
+        
+        // Check if landed
+        if (playerPosition.y <= 1.8) {
+          playerPosition.y = 1.8
+          isJumping.current = false
+          jumpVelocity.current = 0
+        }
+      } else {
+        playerPosition.y = THREE.MathUtils.damp(
+          playerPosition.y,
+          1.8,
+          WALKABLE_HEIGHT_SMOOTHING,
+          delta
+        )
+      }
+    }
+    
+    // Resolve the final movement against the same wall footprints used by the
+    // scene. Substeps prevent tunnelling through a wall at high frame times,
+    // while testing each axis separately keeps doorway corners navigable.
+    const totalX = moveAmount.x
+    const totalZ = moveAmount.z
+    const substeps = Math.max(1, Math.ceil(Math.max(Math.abs(totalX), Math.abs(totalZ)) / (PLAYER_RADIUS * 0.5)))
+    const stepX = totalX / substeps
+    const stepZ = totalZ / substeps
+    let resolvedX = playerPosition.x
+    let resolvedZ = playerPosition.z
+
+    for (let step = 0; step < substeps; step += 1) {
+      const candidateX = resolvedX + stepX
+      if (!collidesWithWall(candidateX, resolvedZ, playerPosition.y)) resolvedX = candidateX
+
+      const candidateZ = resolvedZ + stepZ
+      if (!collidesWithWall(resolvedX, candidateZ, playerPosition.y)) resolvedZ = candidateZ
+    }
+
+    playerPosition.x = resolvedX
+    playerPosition.z = resolvedZ
+
+    const activeArtwork = activeArtworkId ? artworkRefs.current.get(activeArtworkId) : null
+    if (activeArtwork) {
+      const view = artworkViewVectors.current
+      const aspect = Math.max(camera.aspect || gl.domElement.clientWidth / Math.max(gl.domElement.clientHeight, 1), 0.1)
+      const frameChanged = view.cachedArtworkId !== activeArtworkId ||
+        Math.abs(view.cachedAspect - aspect) > 0.01 ||
+        view.cachedThirdPerson !== thirdPersonRef.current
+      if (frameChanged) {
+        view.frameBounds.setFromObject(activeArtwork)
+        view.frameBounds.getCenter(view.framePosition)
+        view.frameBounds.getSize(view.frameSize)
+        activeArtwork.getWorldQuaternion(view.frameQuaternion)
+        view.frameNormal.set(0, 0, 1).applyQuaternion(view.frameQuaternion).normalize()
+        view.frameRight.set(1, 0, 0).applyQuaternion(view.frameQuaternion).normalize()
+
+        // Fit the measured world bounds inside both camera frusta. The extra
+        // margin keeps the outside border visible on narrow mobile screens.
+        const verticalFov = THREE.MathUtils.degToRad(camera.fov)
+        const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspect)
+        const halfWidth = Math.hypot(view.frameSize.x, view.frameSize.z) / 2
+        const halfHeight = view.frameSize.y / 2
+        const distanceForWidth = halfWidth / Math.tan(horizontalFov / 2)
+        const distanceForHeight = halfHeight / Math.tan(verticalFov / 2)
+        const requiredDistance = Math.max(distanceForWidth, distanceForHeight)
+        view.fitDistance = Math.max(2.4, requiredDistance * ARTWORK_VIEW_MARGIN + 0.25) +
+          (thirdPersonRef.current ? THIRD_PERSON_FRAME_CLEARANCE : 0)
+        view.fitDistance = keepViewInsideGallery(
+          view.framePosition,
+          view.frameNormal,
+          view.fitDistance,
+          view
+        )
+        view.frameWidth = Math.hypot(view.frameSize.x, view.frameSize.z)
+        view.cachedArtworkId = activeArtworkId
+        view.cachedAspect = aspect
+        view.cachedThirdPerson = thirdPersonRef.current
+      }
+
+      if (!artworkFocusActiveRef.current) {
+        view.preFocusCameraQuaternion.copy(camera.quaternion)
+        artworkFocusActiveRef.current = true
+      }
+
+      // Keep smoothly aligned with the complete artwork while it is active.
+      view.desiredCameraPosition.copy(view.framePosition)
+        .addScaledVector(view.frameNormal, view.fitDistance)
+      view.desiredCameraPosition.y = playerPosition.y + CAMERA_EYE_HEIGHT_OFFSET + (thirdPersonRef.current ? 0.7 : 0)
+      if (thirdPersonRef.current) {
+        // Shift the third-person camera well clear of the avatar's head while
+        // keeping its look target centered on the frame.
+        const shoulderOffset = Math.max(1.5, view.frameWidth * 0.35)
+        view.desiredCameraPosition.addScaledVector(view.frameRight, shoulderOffset)
+      }
+      const cameraBlend = 1 - Math.exp(-8 * delta)
+      view.currentCameraQuaternion.copy(camera.quaternion)
+      camera.position.lerp(view.desiredCameraPosition, cameraBlend)
+      camera.lookAt(view.framePosition)
+      view.targetCameraQuaternion.copy(camera.quaternion)
+      camera.quaternion.copy(view.currentCameraQuaternion).slerp(view.targetCameraQuaternion, cameraBlend)
+      framingArtworkRef.current = true
+    } else if (thirdPersonRef.current) {
+      // In third-person mode the camera follows behind the same player position
+      // used for collision and multiplayer sync.
+      const view = artworkViewVectors.current
+      const cameraForward = view.cameraForward
+      if (artworkFocusActiveRef.current) {
+        cameraForward.set(0, 0, -1).applyQuaternion(view.preFocusCameraQuaternion)
+      } else {
+        camera.getWorldDirection(cameraForward)
+      }
+      cameraForward.y = 0
+      if (cameraForward.lengthSq() < 0.0001) cameraForward.set(0, 0, -1)
+      cameraForward.normalize()
+      const followDistance = 4.5
+      const desiredPosition = view.desiredCameraPosition.set(
+        playerPosition.x - cameraForward.x * followDistance,
+        playerPosition.y + 0.7 + CAMERA_EYE_HEIGHT_OFFSET,
+        playerPosition.z - cameraForward.z * followDistance
+      )
+      if (framingArtworkRef.current) {
+        const returnBlend = 1 - Math.exp(-7 * delta)
+        camera.position.lerp(desiredPosition, returnBlend)
+        camera.quaternion.slerp(view.preFocusCameraQuaternion, returnBlend)
+        if (
+          camera.position.distanceTo(desiredPosition) < 0.04 &&
+          camera.quaternion.angleTo(view.preFocusCameraQuaternion) < 0.01
+        ) {
+          camera.position.copy(desiredPosition)
+          camera.quaternion.copy(view.preFocusCameraQuaternion)
+          framingArtworkRef.current = false
+          artworkFocusActiveRef.current = false
+          view.cachedArtworkId = null
+        }
+      } else {
+        camera.position.copy(desiredPosition)
+      }
+    } else {
+      const view = artworkViewVectors.current
+      const desiredPosition = view.desiredCameraPosition.set(
+        playerPosition.x,
+        playerPosition.y + CAMERA_EYE_HEIGHT_OFFSET,
+        playerPosition.z
+      )
+      if (framingArtworkRef.current) {
+        const returnBlend = 1 - Math.exp(-7 * delta)
+        camera.position.lerp(desiredPosition, returnBlend)
+        camera.quaternion.slerp(view.preFocusCameraQuaternion, returnBlend)
+        if (
+          camera.position.distanceTo(desiredPosition) < 0.04 &&
+          camera.quaternion.angleTo(view.preFocusCameraQuaternion) < 0.01
+        ) {
+          camera.position.copy(desiredPosition)
+          camera.quaternion.copy(view.preFocusCameraQuaternion)
+          framingArtworkRef.current = false
+          artworkFocusActiveRef.current = false
+          view.cachedArtworkId = null
+        }
+      } else {
+        camera.position.copy(desiredPosition)
+      }
+    }
+
+    // Emit position change if moved significantly
+    const currentPosition = [playerPosition.x, playerPosition.y, playerPosition.z]
+    const distance = Math.sqrt(
+      Math.pow(currentPosition[0] - lastPosition.current[0], 2) +
+      Math.pow(currentPosition[1] - lastPosition.current[1], 2) +
+      Math.pow(currentPosition[2] - lastPosition.current[2], 2)
+    )
+    
+    const characterState = {
+      rotationY: characterRotation.current,
+      isMoving,
+      isJumping: isJumping.current,
+    }
+    const stateChanged = characterState.isMoving !== lastCharacterState.current.isMoving ||
+      characterState.isJumping !== lastCharacterState.current.isJumping ||
+      Math.abs(characterState.rotationY - lastCharacterState.current.rotationY) > 0.04
+
+    if ((distance > 0.1 || stateChanged) && onPositionChange) {
+      lastPosition.current = currentPosition
+      lastCharacterState.current = characterState
+      onPositionChange(currentPosition, characterState)
+    }
+  })
+
+  return (
+    <group>
+      <GalleryArchitecture
+        marbleTexture={marbleTexture}
+        marbleHeightTexture={marbleHeightTexture}
+        galleryLightsOn={galleryLightsOn}
+      />
+      <GalleryLightSwitch
+        switchRef={lightSwitchRef}
+        galleryLightsOn={galleryLightsOn}
+        onClick={handleLightSwitchClick}
+      />
+      {studentFrames.map((frame, artworkIndex) => (
+        <group
+          key={frame.id}
+          ref={(node) => {
+            if (node) artworkRefs.current.set(frame.id, node)
+            else artworkRefs.current.delete(frame.id)
+          }}
+          position={frame.position}
+          rotation={frame.rotation}
+        >
+          <PictureLight galleryLightsOn={galleryLightsOn} />
+          <mesh position={[0, 0, -0.12]} castShadow>
+            <boxGeometry args={[ARTWORK_FRAME_WIDTH, ARTWORK_FRAME_HEIGHT, 0.16]} />
+            <meshStandardMaterial color="#242528" roughness={0.5} metalness={0.14} />
+          </mesh>
+          <mesh position={[0, 0, -0.025]}>
+            <planeGeometry args={[ARTWORK_FRAME_WIDTH - 0.26, ARTWORK_FRAME_HEIGHT - 0.26]} />
+            <meshStandardMaterial color="#eee9df" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.035, 0.012]}>
+            <planeGeometry args={[ARTWORK_IMAGE_WIDTH, ARTWORK_IMAGE_HEIGHT]} />
+            <meshStandardMaterial
+              map={artworkTextures[artworkIndex]}
+              emissiveMap={artworkTextures[artworkIndex]}
+              emissive="#fff8e9"
+              emissiveIntensity={galleryLightsOn ? 0.06 : 0.32}
+              roughness={0.72}
+              metalness={0}
+            />
+          </mesh>
+          <Text
+            position={[0, -ARTWORK_FRAME_HEIGHT / 2 - 0.16, 0.045]}
+            fontSize={thirdPerson ? 0.24 : 0.16}
+            maxWidth={ARTWORK_FRAME_WIDTH - 0.3}
+            lineHeight={1}
+            textAlign="center"
+            anchorX="center"
+            anchorY="middle"
+            color="#373633"
+          >
+            {frame.displayLabel.toLocaleUpperCase('en')}
+          </Text>
+          {activeArtworkId === frame.id && (
+            <ArtworkFrameExperience artwork={frame} thirdPerson={thirdPerson} />
+          )}
+        </group>
+      ))}
+    </group>
+  )
+}
+
+export default GalleryRoom

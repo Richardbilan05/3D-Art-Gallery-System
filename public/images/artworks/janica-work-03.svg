@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 656">
+  <defs>
+    <linearGradient id="concrete" x2="1" y2="1"><stop stop-color="#64686b"/><stop offset=".52" stop-color="#363b40"/><stop offset="1" stop-color="#171b20"/></linearGradient>
+    <linearGradient id="door" x2="0" y2="1"><stop stop-color="#282d32"/><stop offset="1" stop-color="#101317"/></linearGradient>
+  </defs>
+  <rect width="856" height="656" fill="url(#concrete)"/>
+  <path d="M0 522h856v134H0z" fill="#24282c"/>
+  <path d="M210 0h430v656H210z" fill="#747679" opacity=".38"/>
+  <rect x="270" y="70" width="316" height="480" fill="url(#door)" stroke="#99958b" stroke-width="7"/>
+  <rect x="324" y="116" width="208" height="142" fill="#86847d" stroke="#b4afa3" stroke-width="6"/>
+  <path d="M342 134h172M342 158h172M342 182h172M342 206h172M342 230h172" stroke="#3e454c" stroke-width="8"/>
+  <circle cx="544" cy="354" r="10" fill="#c8a56d"/>
+  <text x="72" y="103" fill="#d5cbbc" font-family="Arial,sans-serif" font-size="18" letter-spacing="7">SHORT FILM · 2026</text>
+  <text x="72" y="438" fill="#f3eee4" font-family="Georgia,serif" font-size="110" letter-spacing="-3">SELDA</text>
+  <path d="M80 474h355" stroke="#c7a779" stroke-width="3"/>
+  <text x="80" y="530" fill="#c8c5bd" font-family="Arial,sans-serif" font-size="18" letter-spacing="4">JANICA ALDEA</text>
+</svg>

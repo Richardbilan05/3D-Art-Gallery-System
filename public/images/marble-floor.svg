@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 1200 1200">
+  <defs>
+    <linearGradient id="porcelain" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#f7f7f5"/>
+      <stop offset=".46" stop-color="#fffefd"/>
+      <stop offset="1" stop-color="#f2f1ee"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="1" y2=".55">
+      <stop stop-color="#aeb0b0" stop-opacity=".08"/>
+      <stop offset=".5" stop-color="#d1d1cf" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#a8aaab" stop-opacity=".04"/>
+    </linearGradient>
+    <filter id="soft-cloud" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="fractured-veins" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency=".012 .018" numOctaves="2" seed="27" result="stone-noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="stone-noise" scale="11" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="1200" fill="url(#porcelain)"/>
+
+  <!-- Soft mineral clouds keep the stone from reading as a flat white surface. -->
+  <g fill="none" stroke="url(#cloud)" stroke-linecap="round" filter="url(#soft-cloud)">
+    <path d="M-70 160 C105 105 160 255 310 230 S520 155 660 280 865 365 1000 270 1120 230 1280 310" stroke-width="90"/>
+    <path d="M-40 850 C95 780 200 810 310 910 S530 1055 650 930 810 755 960 840 1100 980 1260 890" stroke-width="110"/>
+    <path d="M180 -80 C230 90 280 190 235 330 S150 500 255 640 345 830 290 980 240 1125 300 1280" stroke-width="78"/>
+    <path d="M780 -70 C680 80 690 205 790 325 S900 500 820 650 720 825 790 980 865 1110 820 1280" stroke-width="72"/>
+  </g>
+
+  <!-- Feathered edges and mineral-gray cores form irregular, branching veins. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#fractured-veins)">
+    <g stroke="#777b7d" opacity=".13" stroke-width="16">
+      <path d="M-30 155 C100 176 150 222 245 258 S394 310 485 335 620 390 705 455 840 510 935 475 1080 420 1240 495"/>
+      <path d="M155 -35 C198 102 244 188 227 296 S186 455 241 550 304 688 284 790 238 943 294 1065 330 1160 312 1240"/>
+      <path d="M720 -35 C650 78 636 175 697 280 S815 408 784 516 716 670 752 782 836 922 803 1035 771 1148 815 1240"/>
+      <path d="M-40 875 C84 832 176 804 270 842 S418 941 512 957 658 917 752 866 922 806 1030 857 1152 945 1240 912"/>
+    </g>
+    <g stroke="#7b7e80" opacity=".2" stroke-width="5.2">
+      <path d="M-30 155 C100 176 150 222 245 258 S394 310 485 335 620 390 705 455 840 510 935 475 1080 420 1240 495"/>
+      <path d="M155 -35 C198 102 244 188 227 296 S186 455 241 550 304 688 284 790 238 943 294 1065 330 1160 312 1240"/>
+      <path d="M720 -35 C650 78 636 175 697 280 S815 408 784 516 716 670 752 782 836 922 803 1035 771 1148 815 1240"/>
+      <path d="M-40 875 C84 832 176 804 270 842 S418 941 512 957 658 917 752 866 922 806 1030 857 1152 945 1240 912"/>
+    </g>
+    <g stroke="#666a6c" opacity=".33" stroke-width="1.7">
+      <path d="M-30 155 C100 176 150 222 245 258 S394 310 485 335 620 390 705 455 840 510 935 475 1080 420 1240 495"/>
+      <path d="M155 -35 C198 102 244 188 227 296 S186 455 241 550 304 688 284 790 238 943 294 1065 330 1160 312 1240"/>
+      <path d="M720 -35 C650 78 636 175 697 280 S815 408 784 516 716 670 752 782 836 922 803 1035 771 1148 815 1240"/>
+      <path d="M-40 875 C84 832 176 804 270 842 S418 941 512 957 658 917 752 866 922 806 1030 857 1152 945 1240 912"/>
+    </g>
+
+    <!-- Branches split from the main seams like natural calcite fractures. -->
+    <g stroke="#737779" opacity=".24" stroke-width="2.2">
+      <path d="M244 258 C228 214 203 185 169 153 M252 263 C286 239 316 209 334 171 M390 309 C374 357 348 390 310 420 M487 337 C512 294 541 274 582 256"/>
+      <path d="M240 550 C198 532 166 502 139 461 M245 555 C286 527 317 495 333 454 M287 787 C330 814 357 848 376 892 M287 788 C248 820 220 855 205 897"/>
+      <path d="M697 280 C660 315 625 340 578 355 M786 515 C835 536 866 570 891 616 M751 781 C707 751 672 724 651 684 M804 1037 C852 1009 888 978 907 935"/>
+      <path d="M270 842 C248 894 222 927 181 953 M512 957 C494 1000 466 1035 424 1062 M750 867 C777 819 810 789 850 767 M1030 857 C1054 810 1084 780 1128 758"/>
+    </g>
+    <g stroke="#929596" opacity=".22" stroke-width=".9">
+      <path d="M36 169 C75 165 105 177 133 196 M332 172 C355 150 379 135 408 129 M578 256 C604 237 625 214 640 187"/>
+      <path d="M140 461 C118 432 105 406 103 376 M333 454 C363 437 389 414 405 385 M376 892 C402 911 426 932 443 963"/>
+      <path d="M578 355 C557 386 535 410 505 426 M891 616 C923 634 949 657 969 687 M651 684 C625 660 600 642 568 631"/>
+      <path d="M181 953 C164 983 149 1009 126 1030 M424 1062 C398 1089 382 1117 374 1149 M907 935 C934 907 962 889 995 878"/>
+    </g>
+  </g>
+</svg>

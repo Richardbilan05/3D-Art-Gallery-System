@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 656">
+  <defs>
+    <linearGradient id="dawn" x2="1" y2="1"><stop stop-color="#b9d1d1"/><stop offset=".49" stop-color="#e2b38e"/><stop offset="1" stop-color="#855b51"/></linearGradient>
+  </defs>
+  <rect width="856" height="656" fill="url(#dawn)"/>
+  <circle cx="662" cy="183" r="98" fill="#f4dfb7" opacity=".83"/>
+  <path d="M0 371 192 234l110 86 155-191 145 161 142-109 112 86v389H0Z" fill="#485c60" opacity=".83"/>
+  <path d="m0 442 172-112 147 103 152-153 133 118 135-86 117 84v260H0Z" fill="#293b43" opacity=".84"/>
+  <path d="M0 540c176-72 294 38 436-10s259-62 420 4v122H0Z" fill="#1f3037" opacity=".87"/>
+  <rect x="52" y="50" width="8" height="556" fill="#f5eddf" opacity=".75"/>
+  <text x="94" y="101" fill="#f9f4e9" font-family="Arial,sans-serif" font-size="18" letter-spacing="7">SHORT-FORM VIDEO · 2026</text>
+  <text x="90" y="393" fill="#fff8ed" font-family="Georgia,serif" font-size="89" letter-spacing="-3">PADUNUNGAN</text>
+  <text x="96" y="452" fill="#f0ddc5" font-family="Arial,sans-serif" font-size="29" letter-spacing="8">2026</text>
+  <text x="96" y="562" fill="#e6d8c8" font-family="Arial,sans-serif" font-size="17" letter-spacing="4">JANICA ALDEA</text>
+</svg>

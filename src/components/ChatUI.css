@@ -1,0 +1,212 @@
+.chat-ui {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  width: 350px;
+  max-height: 400px;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  overflow: hidden;
+  z-index: 100;
+  touch-action: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.chat-messages {
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+.chat-placeholder {
+  color: rgba(255, 255, 255, 0.5);
+  text-align: center;
+  padding: 1rem;
+  font-style: italic;
+}
+
+.chat-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin-bottom: 0.5rem;
+  color: white;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.message-sender {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: #4a9eff;
+}
+
+.message-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.chat-input {
+  display: flex;
+  padding: 0.75rem;
+  background: rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.chat-input input {
+  flex: 1;
+  padding: 0.5rem;
+  border: none;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+  outline: none;
+  font-size: 0.9rem;
+}
+
+.chat-input input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.chat-input button {
+  margin-left: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 6px;
+  background: #4a9eff;
+  color: white;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: background 0.2s ease;
+}
+
+.chat-input button:hover {
+  background: #3a8eef;
+}
+
+.mobile-chat-toggle {
+  display: none;
+}
+
+.chat-header {
+  display: none;
+}
+
+.chat-close-button {
+  border: 0;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chat-close-button:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.chat-ui-mobile.mobile-closed {
+  display: none;
+}
+
+.chat-ui-mobile.mobile-open {
+  display: block;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 136px);
+  width: min(320px, calc(100vw - 150px));
+  max-height: 40vh;
+  border-radius: 10px;
+  z-index: 101;
+}
+
+.chat-ui-mobile .chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0.6rem 0.75rem;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mobile-chat-toggle {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  width: 50px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(20, 24, 32, 0.78);
+  backdrop-filter: blur(10px);
+  color: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  z-index: 102;
+}
+
+.mobile-chat-toggle svg {
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mobile-chat-toggle:active {
+  transform: scale(0.94);
+  background: rgba(45, 53, 68, 0.9);
+}
+
+.mobile-chat-toggle-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (max-width: 700px) {
+  .chat-ui {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 136px);
+    width: min(290px, calc(100vw - 150px));
+    max-height: 32vh;
+    border-radius: 10px;
+  }
+
+  .chat-messages {
+    max-height: 18vh;
+    padding: 0.7rem;
+  }
+
+  .chat-input {
+    padding: 0.55rem;
+  }
+
+  .chat-input input,
+  .chat-input button {
+    min-height: 36px;
+    font-size: 0.8rem;
+  }
+}
