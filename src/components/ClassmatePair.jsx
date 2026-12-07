@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GALLERY_WALLS, GALLERY_DIMENSIONS, STAIR_LAYOUT } from '../data/galleryLayout'
@@ -224,7 +224,10 @@ function dampAngle(current, target, smoothing, delta) {
 function ClassmatePair() {
   const maleRef = useRef(null)
   const femaleRef = useRef(null)
-  const centerRef = useRef(new THREE.Vector3(2.5, FLOOR_ROOT_HEIGHTS[0], 4))
+  // Keep the visiting pair away from the gallery entrance so they don't
+  // crowd or block the visitor's view when they enter or respawn.
+  const centerRef = useRef(new THREE.Vector3(4.5, FLOOR_ROOT_HEIGHTS[0], -8))
+  const readyAvatarTypesRef = useRef(new Set())
   const tourRef = useRef({
     phase: 'initializing',
     route: null,
@@ -235,6 +238,14 @@ function ClassmatePair() {
     visitedFrameIds: new Set(),
   })
   const [animationMode, setAnimationMode] = useState('walk')
+  const [avatarsReady, setAvatarsReady] = useState(false)
+
+  const handleAvatarReady = useCallback((avatarType) => {
+    readyAvatarTypesRef.current.add(avatarType)
+    if (readyAvatarTypesRef.current.size === 2) setAvatarsReady(true)
+  }, [])
+  const handleMaleReady = useCallback(() => handleAvatarReady('male'), [handleAvatarReady])
+  const handleFemaleReady = useCallback(() => handleAvatarReady('female'), [handleAvatarReady])
 
   useLayoutEffect(() => {
     if (!maleRef.current || !femaleRef.current) return undefined
@@ -261,7 +272,7 @@ function ClassmatePair() {
     const female = femaleRef.current
     const tour = tourRef.current
     const destination = tour.destination
-    if (!male || !female || !destination || tour.phase === 'initializing') return
+    if (!avatarsReady || !male || !female || !destination || tour.phase === 'initializing') return
 
     if (tour.phase === 'walking') {
       const point = tour.route?.[tour.routeIndex]
@@ -370,14 +381,30 @@ function ClassmatePair() {
   })
 
   return (
-    <>
+    <group visible={avatarsReady}>
       <group ref={maleRef}>
-        <VRMAvatar avatarType="nfcMale" isMoving={animationMode === 'walk'} isWalking isTalking={animationMode === 'talk'} />
+        <VRMAvatar
+          avatarType="nfcMale"
+          isMoving={animationMode === 'walk'}
+          isWalking
+          isTalking={animationMode === 'talk'}
+          showLoadingFallback={false}
+          showErrorFallback={false}
+          onReady={handleMaleReady}
+        />
       </group>
       <group ref={femaleRef}>
-        <VRMAvatar avatarType="nfcFemale" isMoving={animationMode === 'walk'} isWalking isTalking={animationMode === 'talk'} />
+        <VRMAvatar
+          avatarType="nfcFemale"
+          isMoving={animationMode === 'walk'}
+          isWalking
+          isTalking={animationMode === 'talk'}
+          showLoadingFallback={false}
+          showErrorFallback={false}
+          onReady={handleFemaleReady}
+        />
       </group>
-    </>
+    </group>
   )
 }
 

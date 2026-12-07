@@ -14,9 +14,13 @@ import './Gallery.css'
 
 const GalleryLighting = memo(function GalleryLighting({ targetRef }) {
   const lights = useRef({})
+  const levelRef = useRef(1)
 
   useFrame((_, delta) => {
     const target = targetRef.current
+    if (Math.abs(levelRef.current - target) < 0.001) return
+    levelRef.current = THREE.MathUtils.damp(levelRef.current, target, 4, delta)
+    const level = levelRef.current
     const values = [
       ['ambient', 0.68, 0.24],
       ['hemisphere', 0.28, 0.1],
@@ -30,8 +34,7 @@ const GalleryLighting = memo(function GalleryLighting({ targetRef }) {
     for (const [name, onIntensity, offIntensity] of values) {
       const light = lights.current[name]
       if (!light) continue
-      const intensity = offIntensity + (onIntensity - offIntensity) * target
-      light.intensity = THREE.MathUtils.damp(light.intensity, intensity, 4, delta)
+      light.intensity = offIntensity + (onIntensity - offIntensity) * level
     }
   })
 
@@ -81,6 +84,7 @@ function Gallery({ user, onLogout }) {
   const [sceneReady, setSceneReady] = useState(false)
   const [nearbyLightSwitch, setNearbyLightSwitch] = useState(false)
   const [activeArtworkId, setActiveArtworkId] = useState(null)
+  const lastMovementSyncRef = useRef({ time: 0, isMoving: false, isJumping: false })
   const inputRef = useRef({
     moveX: 0,
     moveY: 0,
@@ -236,6 +240,18 @@ function Gallery({ user, onLogout }) {
   }
 
   const handleMove = useCallback((position, characterState = {}) => {
+    const now = performance.now()
+    const isMoving = Boolean(characterState.isMoving)
+    const isJumping = Boolean(characterState.isJumping)
+    const previousSync = lastMovementSyncRef.current
+    const movementStateChanged = isMoving !== previousSync.isMoving || isJumping !== previousSync.isJumping
+
+    // The camera and local movement stay frame-by-frame. Only React state and
+    // multiplayer packets are rate-limited, which keeps the gallery responsive
+    // on lower-powered deployment clients.
+    if (!movementStateChanged && now - previousSync.time < 70) return
+
+    lastMovementSyncRef.current = { time: now, isMoving, isJumping }
     setMyPosition(position)
     setMyCharacterState(characterState)
     socket.emit('move', { position, ...characterState })
@@ -253,7 +269,12 @@ function Gallery({ user, onLogout }) {
         {thirdPerson ? '1st Person' : '3rd Person'}
       </button>
 
-      <Canvas shadows camera={{ position: [0, 1.8, 5], fov: 75 }}>
+      <Canvas
+        shadows
+        dpr={[1, 1.25]}
+        gl={{ antialias: false, powerPreference: 'high-performance' }}
+        camera={{ position: [0, 1.8, 5], fov: 75 }}
+      >
         <GalleryLighting targetRef={galleryLightTargetRef} />
         
         <GalleryRoom
