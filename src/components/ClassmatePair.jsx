@@ -11,6 +11,7 @@ const GRID_SIZE = GRID_MAX - GRID_MIN + 1
 const PAIR_CLEARANCE = 0.88
 const WALK_SPEED = 1.25
 const FORMATION_SPACING = 0.62
+const CLASSMATE_AVATAR_SCALE = [1.08, 1.14, 1.08]
 const FLOOR_ROOT_HEIGHTS = [0, GALLERY_DIMENSIONS.floorHeight]
 const STAIR_CENTER_X = (STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2
 const STAIR_ENTRY_Z = STAIR_LAYOUT.minZ + STAIR_LAYOUT.approachLength - 0.2
@@ -422,7 +423,7 @@ function ClassmatePair() {
 
   return (
     <>
-      <group ref={maleRef}>
+      <group ref={maleRef} scale={CLASSMATE_AVATAR_SCALE}>
         <VRMAvatar
           avatarType="nfcMale"
           showLoadingFallback={false}
@@ -431,7 +432,7 @@ function ClassmatePair() {
           isTalking={animationMode === 'talk'}
         />
       </group>
-      <group ref={femaleRef}>
+      <group ref={femaleRef} scale={CLASSMATE_AVATAR_SCALE}>
         <VRMAvatar
           avatarType="nfcFemale"
           showLoadingFallback={false}
