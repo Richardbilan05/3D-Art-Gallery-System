@@ -336,44 +336,67 @@
     font-size: 18px;
   }
   .frame-collection-site.is-mobile .frame-manual-details {
-    padding: 18px 28px 20px;
+    --mobile-fit-scale: 1;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: calc(18px * var(--mobile-fit-scale)) calc(28px * var(--mobile-fit-scale)) calc(20px * var(--mobile-fit-scale));
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .frame-collection-site.is-mobile .frame-manual-details::-webkit-scrollbar {
+    display: none;
+  }
+  .frame-collection-site.is-mobile .frame-manual-details.is-text-overflowing::after {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: block;
+    flex: none;
+    align-self: flex-end;
+    margin-top: auto;
+    padding: 8px 12px;
+    background: linear-gradient(180deg, rgba(247, 245, 239, 0), #f7f5ef 45%);
+    color: #71695e;
+    content: 'SCROLL TO READ THE REST';
+    font: 600 14px/1.2 Arial, Helvetica, sans-serif;
+    letter-spacing: 0.08em;
   }
   .frame-collection-site.is-mobile .frame-manual-details h2 {
-    font-size: 48px;
+    font-size: calc(48px * var(--mobile-fit-scale));
     line-height: 1.08;
   }
   .frame-collection-site.is-mobile .frame-manual-credit {
-    margin-top: 6px;
-    font-size: 22px;
+    margin-top: calc(6px * var(--mobile-fit-scale));
+    font-size: calc(22px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-medium {
-    margin-top: 7px;
-    padding-top: 6px;
-    font-size: 18px;
+    margin-top: calc(7px * var(--mobile-fit-scale));
+    padding-top: calc(6px * var(--mobile-fit-scale));
+    font-size: calc(18px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-description {
-    margin-top: 9px;
-    font-size: 32px;
+    margin-top: calc(9px * var(--mobile-fit-scale));
+    font-size: calc(32px * var(--mobile-fit-scale));
     line-height: 1.28;
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-reading-topic .frame-manual-details {
     justify-content: flex-start;
-    padding: 20px 28px 24px;
+    padding: calc(20px * var(--mobile-fit-scale)) calc(28px * var(--mobile-fit-scale)) calc(24px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-reading-topic .frame-manual-details h2 {
-    font-size: 54px;
+    font-size: calc(54px * var(--mobile-fit-scale));
     line-height: 1.08;
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-reading-topic .frame-manual-credit {
-    font-size: 22px;
+    font-size: calc(22px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-reading-topic .frame-manual-medium {
-    font-size: 18px;
+    font-size: calc(18px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-reading-topic .frame-manual-description {
     max-width: 100%;
-    margin-top: 10px;
-    font-size: 34px;
+    margin-top: calc(10px * var(--mobile-fit-scale));
+    font-size: calc(34px * var(--mobile-fit-scale));
     line-height: 1.24;
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-video-topic {
@@ -386,20 +409,24 @@
     border-width: 6px;
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-video-topic .frame-manual-details {
-    padding: 16px 24px 18px;
+    padding: calc(16px * var(--mobile-fit-scale)) calc(24px * var(--mobile-fit-scale)) calc(18px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-video-topic .frame-manual-details h2 {
-    font-size: 42px;
+    font-size: calc(42px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-video-topic .frame-manual-credit {
-    font-size: 20px;
+    font-size: calc(20px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-video-topic .frame-manual-medium {
-    font-size: 17px;
+    font-size: calc(17px * var(--mobile-fit-scale));
   }
   .frame-collection-site.is-mobile .frame-manual-work.is-video-topic .frame-manual-description {
-    margin-top: 7px;
-    font-size: 26px;
+    margin-top: calc(7px * var(--mobile-fit-scale));
+    font-size: calc(26px * var(--mobile-fit-scale));
     line-height: 1.25;
+  }
+  .frame-collection-site.is-mobile .frame-manual-count {
+    margin-bottom: calc(7px * var(--mobile-fit-scale));
+    font-size: calc(18px * var(--mobile-fit-scale));
   }
 }

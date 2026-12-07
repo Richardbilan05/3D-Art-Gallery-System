@@ -152,6 +152,58 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     }
   }, [collection, manualBrowse])
 
+  useEffect(() => {
+    if (!mobile || !manualBrowse || window.innerWidth > 600) return undefined
+
+    const scrollSurface = scrollRef.current
+    if (!scrollSurface) return undefined
+
+    let frame = 0
+    const fitTextPanels = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        scrollSurface.querySelectorAll('.frame-manual-details').forEach((panel) => {
+          const minScale = 0.6
+          panel.style.setProperty('--mobile-fit-scale', '1')
+          if (panel.scrollHeight <= panel.clientHeight + 1) {
+            panel.classList.remove('is-text-overflowing')
+            return
+          }
+
+          panel.style.setProperty('--mobile-fit-scale', String(minScale))
+          if (panel.scrollHeight > panel.clientHeight + 1) {
+            panel.classList.add('is-text-overflowing')
+            return
+          }
+
+          let fits = minScale
+          let tooLarge = 1
+          for (let attempt = 0; attempt < 10; attempt += 1) {
+            const scale = (fits + tooLarge) / 2
+            panel.style.setProperty('--mobile-fit-scale', String(scale))
+            if (panel.scrollHeight <= panel.clientHeight + 1) fits = scale
+            else tooLarge = scale
+          }
+          panel.style.setProperty('--mobile-fit-scale', String(fits))
+          panel.classList.remove('is-text-overflowing')
+        })
+      })
+    }
+
+    fitTextPanels()
+    const resizeObserver = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(fitTextPanels)
+    scrollSurface.querySelectorAll('.frame-manual-details').forEach((panel) => resizeObserver?.observe(panel))
+    window.addEventListener('resize', fitTextPanels)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', fitTextPanels)
+    }
+  }, [collection, manualBrowse, mobile])
+
   const handleFrameClick = (event) => {
     event.stopPropagation()
     if (!manualBrowse) setManualBrowse(true)
