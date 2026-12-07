@@ -199,6 +199,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   return (
     <Html
       transform
+      occlude="blending"
       position={[0, 0.035, 0.028]}
       distanceFactor={2}
       pointerEvents="auto"
