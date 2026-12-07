@@ -12,6 +12,10 @@ import ArtworkFrameExperience from './ArtworkFrameExperience'
 // coordinate system as the meshes prevents the camera from entering walls or
 // exposing the unfinished rooms behind them.
 const PLAYER_RADIUS = 0.45
+const POINTER_LOCK_MOVEMENT_KEYS = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+])
 const GALLERY_COLLIDERS = GALLERY_WALLS
 const ARTWORK_STANDOFF_DISTANCE = 1.05
 const ARTWORK_COLLISION_ZONES = studentFrames.map((frame) => {
@@ -349,6 +353,8 @@ function GalleryRoom({
   const isJumping = useRef(false)
   const jumpVelocity = useRef(0)
   const artworkRefs = useRef(new Map())
+  const activeArtworkIdRef = useRef(activeArtworkId)
+  activeArtworkIdRef.current = activeArtworkId
   const lightSwitchRef = useRef(null)
   const nearbyArtworkRef = useRef(null)
   const nearbyLightSwitchRef = useRef(false)
@@ -490,6 +496,19 @@ function GalleryRoom({
           event.target.closest('[data-frame-collection-scroll="true"]')) return
       if (isEditableTarget(event.target)) return
 
+      // Starting to walk away from an open artwork is a fresh user gesture.
+      // Use that key press to restore mouse look without turning the camera
+      // for the visitor. The pointer-lock control stays mounted so it can
+      // receive the browser's lock event immediately.
+      if (!touchEnabled && activeArtworkIdRef.current && POINTER_LOCK_MOVEMENT_KEYS.has(event.code)) {
+        try {
+          const lockRequest = gl.domElement.requestPointerLock?.()
+          lockRequest?.catch?.(() => {})
+        } catch {
+          // The browser's canvas click-to-lock fallback remains available.
+        }
+      }
+
       if (event.code === 'KeyR') {
         if (event.repeat) return
         if (nearbyLightSwitchRef.current) {
@@ -538,7 +557,7 @@ function GalleryRoom({
       document.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('keyup', handleKeyUp)
     }
-  }, [onToggleGalleryLights])
+  }, [gl, onToggleGalleryLights, touchEnabled])
 
   useFrame((state, delta) => {
     // Keep the walk/run pace comfortable and give collision resolution a
