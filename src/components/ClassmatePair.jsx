@@ -59,11 +59,16 @@ function randomPairStart() {
   const candidates = []
 
   FLOOR_GRIDS.forEach((grid, floor) => {
+    // Start the pair near the entrance, where first-person visitors can see
+    // them, then let their route take them to artworks on either floor.
+    if (floor !== 0) return
+
     for (let index = 0; index < grid.length; index += 1) {
       if (!grid[index]) continue
       const x = GRID_MIN + index % GRID_SIZE
       const z = GRID_MIN + Math.floor(index / GRID_SIZE)
-      if (x * x + (z - 5) * (z - 5) < 64) continue
+      const distanceSquared = x * x + (z - 5) * (z - 5)
+      if (distanceSquared < 36 || distanceSquared > 121) continue
       candidates.push({ x, y: FLOOR_ROOT_HEIGHTS[floor], z, floor })
     }
   })
