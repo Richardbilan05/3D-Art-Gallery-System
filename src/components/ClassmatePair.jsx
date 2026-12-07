@@ -88,6 +88,39 @@ function randomPairStart() {
   return null
 }
 
+export function randomNpcStart(excludedPositions = [], excludedFrameIds = []) {
+  const candidates = []
+
+  FLOOR_GRIDS.forEach((grid, floor) => {
+    for (let index = 0; index < grid.length; index += 1) {
+      if (!grid[index]) continue
+      const candidate = {
+        x: GRID_MIN + index % GRID_SIZE,
+        y: FLOOR_ROOT_HEIGHTS[floor],
+        z: GRID_MIN + Math.floor(index / GRID_SIZE),
+        floor,
+      }
+      if (excludedPositions.some((position) =>
+        Math.hypot(candidate.x - position.x, candidate.y - position.y, candidate.z - position.z) < 7
+      )) continue
+      candidates.push(candidate)
+    }
+  })
+
+  for (let index = candidates.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1))
+    ;[candidates[index], candidates[swapIndex]] = [candidates[swapIndex], candidates[index]]
+  }
+
+  for (const center of candidates) {
+    const visitedFrameIds = new Set(excludedFrameIds)
+    const firstVisit = randomAccessibleDestination(center, null, visitedFrameIds)
+    if (firstVisit) return { center, firstVisit, visitedFrameIds }
+  }
+
+  return randomPairStart()
+}
+
 function closestWalkableCell(grid, x, z) {
   const targetX = THREE.MathUtils.clamp(Math.round(x) - GRID_MIN, 0, GRID_SIZE - 1)
   const targetZ = THREE.MathUtils.clamp(Math.round(z) - GRID_MIN, 0, GRID_SIZE - 1)
@@ -231,7 +264,7 @@ function frameViewingPosition(frame) {
   }
 }
 
-function randomAccessibleDestination(start, previousFrameId, visitedFrameIds) {
+export function randomAccessibleDestination(start, previousFrameId, visitedFrameIds) {
   let candidateFrames = studentFrames.filter((frame) => frame.id !== previousFrameId && !visitedFrameIds.has(frame.id))
   if (candidateFrames.length === 0) {
     visitedFrameIds.clear()
@@ -427,6 +460,7 @@ function ClassmatePair() {
         <VRMAvatar
           avatarType="nfcMale"
           showLoadingFallback={false}
+          skipWhenDistant
           isMoving={animationMode === 'walk'}
           isWalking
           isTalking={animationMode === 'talk'}
@@ -436,6 +470,7 @@ function ClassmatePair() {
         <VRMAvatar
           avatarType="nfcFemale"
           showLoadingFallback={false}
+          skipWhenDistant
           isMoving={animationMode === 'walk'}
           isWalking
           isTalking={animationMode === 'talk'}

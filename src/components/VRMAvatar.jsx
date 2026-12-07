@@ -10,11 +10,36 @@ const AVATAR_URLS = {
   female: '/avatars/Female.vrm',
   nfcMale: '/avatars/NFC%20male%20student.vrm',
   nfcFemale: '/avatars/NFC%20STUDENT%20GIRL.vrm',
+  npc02: '/avatars/NPC%2002.vrm',
+  npc03: '/avatars/NPC%2003.vrm',
+  npc04: '/avatars/NPC%2004.vrm',
 }
 
 const TALKING_ANIMATION_URLS = {
   nfcMale: '/animation/Talking.fbx',
   nfcFemale: '/animation/Talking%20NFC%20girl.fbx',
+  npc02: '/animation/Talking.fbx',
+  npc03: '/animation/Talking%20NFC%20girl.fbx',
+  npc04: '/animation/Talking.fbx',
+}
+
+const EXTRA_ANIMATION_URLS = {
+  npc02: {
+    pointing: '/animation/Pointing.fbx',
+    angryPoint: '/animation/Angry%20Point.fbx',
+    laughing: '/animation/Laughing.fbx',
+  },
+  npc03: {
+    lookAround: '/animation/Look%20Around.fbx',
+    looking: '/animation/Looking.fbx',
+    pointing: '/animation/Pointing.fbx',
+    laughing: '/animation/Laughing.fbx',
+  },
+  npc04: {
+    lookAround: '/animation/Look%20Around.fbx',
+    looking: '/animation/Looking.fbx',
+    pointing: '/animation/Pointing.fbx',
+  },
 }
 
 const AVATAR_HEIGHT = 1.86
@@ -116,11 +141,15 @@ function VRMAvatar({
   isJumping = false,
   isWalking = false,
   isTalking = false,
+  animationState = null,
+  skipWhenDistant = false,
 }) {
   const [avatarBundle, setAvatarBundle] = useState(null)
   const bundleRef = useRef(null)
+  const animationPositionRef = useRef(new THREE.Vector3())
   const safeAvatarType = AVATAR_URLS[avatarType] ? avatarType : 'male'
   const talkingAnimationUrl = TALKING_ANIMATION_URLS[safeAvatarType]
+  const extraAnimationUrls = EXTRA_ANIMATION_URLS[safeAvatarType]
 
   useEffect(() => {
     let cancelled = false
@@ -164,7 +193,11 @@ function VRMAvatar({
 
         let retargetedClips = {}
         try {
-          retargetedClips = await loadMixamoAnimationSet(vrm, { talkingAnimationUrl })
+          retargetedClips = await loadMixamoAnimationSet(vrm, {
+            talkingAnimationUrl,
+            extraAnimationUrls,
+            includeRunJump: !safeAvatarType.startsWith('npc'),
+          })
         } catch (error) {
           // Keep the custom VRM visible if an animation file is temporarily
           // unavailable; animation assets should never replace it with a
@@ -203,20 +236,27 @@ function VRMAvatar({
 
   useEffect(() => {
     if (!avatarBundle) return
-    const nextName = isTalking && avatarBundle.actions.talk
-      ? 'talk'
-      : isJumping
-        ? 'jump'
-        : isMoving
-          ? (isWalking ? 'walk' : 'run')
-          : 'idle'
+    const nextName = animationState && avatarBundle.actions[animationState]
+      ? animationState
+      : isTalking && avatarBundle.actions.talk
+        ? 'talk'
+        : isJumping
+          ? 'jump'
+          : isMoving
+            ? (isWalking ? 'walk' : 'run')
+            : 'idle'
     transitionAction(avatarBundle, nextName)
-  }, [avatarBundle, isJumping, isMoving, isTalking, isWalking])
+  }, [avatarBundle, animationState, isJumping, isMoving, isTalking, isWalking])
 
-  useFrame((_, delta) => {
+  useFrame((state, frameDelta) => {
     const bundle = bundleRef.current
     if (!bundle || !active) return
+    if (skipWhenDistant) {
+      bundle.vrm.scene.getWorldPosition(animationPositionRef.current)
+      if (animationPositionRef.current.distanceToSquared(state.camera.position) > 42 * 42) return
+    }
     try {
+      const delta = Math.min(frameDelta, 0.05)
       bundle.mixer.update(delta)
       bundle.vrm.update(delta)
     } catch (error) {

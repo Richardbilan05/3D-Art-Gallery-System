@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { io } from 'socket.io-client'
 import GalleryRoom from './GalleryRoom'
 import ClassmatePair from './ClassmatePair'
+import GalleryNPCs from './GalleryNPCs'
 import OtherPlayer from './OtherPlayer'
 import VisitorCharacter from './VisitorCharacter'
 import ChatUI from './ChatUI'
@@ -290,6 +291,7 @@ function Gallery({ user, onLogout }) {
         />
 
         <ClassmatePair />
+        <GalleryNPCs />
 
         <VisitorCharacter
           isLocal

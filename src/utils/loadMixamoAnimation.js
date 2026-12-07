@@ -9,7 +9,7 @@ const animationFiles = [
   { name: 'jump', url: '/animation/Jump.fbx' },
 ]
 
-const talkingAnimationSources = new Map()
+const optionalAnimationSources = new Map()
 
 // FBX rigs and clips are parsed once, then retargeted independently per VRM.
 let animationSourcesPromise
@@ -37,8 +37,8 @@ function loadAnimationSources() {
   return animationSourcesPromise
 }
 
-function loadTalkingAnimationSource(url) {
-  if (!talkingAnimationSources.has(url)) {
+function loadOptionalAnimationSource(url) {
+  if (!optionalAnimationSources.has(url)) {
     const loader = new FBXLoader()
     const sourcePromise = loader.loadAsync(url).then((asset) => {
       asset.updateMatrixWorld(true)
@@ -46,18 +46,18 @@ function loadTalkingAnimationSource(url) {
         asset.animations.find((candidate) => candidate.tracks.length > 0)
 
       if (!clip || !asset.getObjectByName('mixamorigHips')) {
-        throw new Error(`The talking animation at ${url} must contain a Mixamo humanoid rig and animation clip.`)
+        throw new Error(`The animation at ${url} must contain a Mixamo humanoid rig and animation clip.`)
       }
 
-      return { name: 'talk', asset, clip }
+      return { asset, clip }
     }).catch((error) => {
-      talkingAnimationSources.delete(url)
+      optionalAnimationSources.delete(url)
       throw error
     })
-    talkingAnimationSources.set(url, sourcePromise)
+    optionalAnimationSources.set(url, sourcePromise)
   }
 
-  return talkingAnimationSources.get(url)
+  return optionalAnimationSources.get(url)
 }
 
 function retargetClip({ name, asset, clip }, vrm) {
@@ -98,20 +98,38 @@ function retargetClip({ name, asset, clip }, vrm) {
   return new THREE.AnimationClip(name, clip.duration, convertedTracks)
 }
 
-export async function loadMixamoAnimationSet(vrm, { talkingAnimationUrl } = {}) {
+export async function loadMixamoAnimationSet(vrm, {
+  talkingAnimationUrl,
+  extraAnimationUrls = {},
+  includeRunJump = true,
+} = {}) {
   const sources = await loadAnimationSources()
-  const clips = Object.fromEntries(sources.map((source) => [source.name, retargetClip(source, vrm)]))
+  const coreSources = includeRunJump
+    ? sources
+    : sources.filter((source) => source.name === 'idle' || source.name === 'walk')
+  const clips = Object.fromEntries(coreSources.map((source) => [source.name, retargetClip(source, vrm)]))
 
   if (talkingAnimationUrl) {
     try {
-      const talkingSource = await loadTalkingAnimationSource(talkingAnimationUrl)
-      const talkingClip = retargetClip(talkingSource, vrm)
+      const talkingSource = await loadOptionalAnimationSource(talkingAnimationUrl)
+      const talkingClip = retargetClip({ ...talkingSource, name: 'talk' }, vrm)
       if (talkingClip.tracks.length > 0) clips.talk = talkingClip
       else console.warn(`The talking animation at ${talkingAnimationUrl} has no tracks compatible with this VRM.`)
     } catch (error) {
       // Keep the customized avatar usable if its optional conversation clip
       // cannot be loaded or retargeted.
       console.warn(`Could not load the optional talking animation at ${talkingAnimationUrl}.`, error)
+    }
+  }
+
+  for (const [name, url] of Object.entries(extraAnimationUrls)) {
+    try {
+      const source = await loadOptionalAnimationSource(url)
+      const animationClip = retargetClip({ ...source, name }, vrm)
+      if (animationClip.tracks.length > 0) clips[name] = animationClip
+      else console.warn(`The animation at ${url} has no tracks compatible with this VRM.`)
+    } catch (error) {
+      console.warn(`Could not load the optional ${name} animation at ${url}.`, error)
     }
   }
 
