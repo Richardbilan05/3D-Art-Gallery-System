@@ -13,6 +13,8 @@ const AVATAR_URLS = {
   npc02: '/avatars/NPC%2002.vrm',
   npc03: '/avatars/NPC%2003.vrm',
   npc04: '/avatars/NPC%2004.vrm',
+  npc05: '/avatars/npc%2005.vrm',
+  npc06: '/avatars/NPC%2006.vrm',
 }
 
 const TALKING_ANIMATION_URLS = {
@@ -21,6 +23,8 @@ const TALKING_ANIMATION_URLS = {
   npc02: '/animation/Talking.fbx',
   npc03: '/animation/Talking%20NFC%20girl.fbx',
   npc04: '/animation/Talking.fbx',
+  npc05: '/animation/Talking.fbx',
+  npc06: '/animation/Talking%20NFC%20girl.fbx',
 }
 
 const EXTRA_ANIMATION_URLS = {
@@ -40,10 +44,31 @@ const EXTRA_ANIMATION_URLS = {
     looking: '/animation/Looking.fbx',
     pointing: '/animation/Pointing.fbx',
   },
+  npc05: {
+    lookAround: '/animation/Look%20Around.fbx',
+    looking: '/animation/Looking.fbx',
+    pointing: '/animation/Pointing.fbx',
+    laughing: '/animation/Laughing.fbx',
+    clapping: '/animation/Clapping.fbx',
+    rallying: '/animation/Rallying.fbx',
+    reachingOut: '/animation/Reaching%20Out.fbx',
+  },
+  npc06: {
+    lookAround: '/animation/Look%20Around.fbx',
+    looking: '/animation/Looking.fbx',
+    pointing: '/animation/Pointing.fbx',
+    laughing: '/animation/Laughing.fbx',
+    clapping: '/animation/Clapping.fbx',
+    rallying: '/animation/Rallying.fbx',
+    shovedReaction: '/animation/Shoved%20Reaction%20With%20Spin.fbx',
+  },
 }
 
 const AVATAR_HEIGHT = 1.86
 const ANIMATION_BLEND_SECONDS = 0.22
+const ONE_SHOT_ANIMATIONS = new Set([
+  'jump', 'angryPoint', 'pointing', 'clapping', 'rallying', 'reachingOut', 'shovedReaction',
+])
 
 const FALLBACK_COLORS = {
   male: { shirt: '#3d8de8', accent: '#8bc8ff', pants: '#26354d', hair: '#2b1b16' },
@@ -102,7 +127,7 @@ function createActionBundle(vrm, clips) {
     const action = mixer.clipAction(clip)
     if (name === 'run') action.timeScale = 0.85
     if (name === 'walk') action.timeScale = 0.9
-    if (name === 'jump') {
+    if (ONE_SHOT_ANIMATIONS.has(name)) {
       action.setLoop(THREE.LoopOnce, 1)
       action.clampWhenFinished = true
     } else {

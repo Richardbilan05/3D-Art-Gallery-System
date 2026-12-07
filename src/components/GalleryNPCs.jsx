@@ -61,7 +61,7 @@ function chooseNextVisit(tour, center) {
   return true
 }
 
-function GroupTour({ planRef }) {
+function GroupTour({ planRef, avatarTypes = ['npc02', 'npc03'], loadDelay = 6500, lively = false }) {
   const firstRef = useRef(null)
   const secondRef = useRef(null)
   const centerRef = useRef(new THREE.Vector3())
@@ -71,9 +71,9 @@ function GroupTour({ planRef }) {
   const pairTargetsRef = useRef([new THREE.Vector3(), new THREE.Vector3()])
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setAvatarsReady(true), 6500)
+    const timer = window.setTimeout(() => setAvatarsReady(true), loadDelay)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [loadDelay])
 
   useLayoutEffect(() => {
     if (!firstRef.current || !secondRef.current) return undefined
@@ -110,6 +110,7 @@ function GroupTour({ planRef }) {
       visitedFrameIds,
       wait: 0,
       gestureTimer: 0,
+      gestureActive: false,
     }
     visitedFrameIds.add(firstVisit.destination.frame.id)
 
@@ -132,7 +133,8 @@ function GroupTour({ planRef }) {
         tour.phase = 'observing'
         tour.wait = 50 + Math.random() * 15
         tour.gestureTimer = 0
-        setModes(ART_WATCHING_ANIMATION)
+        tour.gestureActive = false
+        setModes(lively ? ['lookAround', 'looking'] : ART_WATCHING_ANIMATION)
         return
       }
       const next = tour.route?.[Math.min(tour.routeIndex, tour.route.length - 1)] ?? tour.destination
@@ -182,13 +184,27 @@ function GroupTour({ planRef }) {
       tour.gestureTimer -= delta
 
       if (tour.gestureTimer <= 0) {
-        setModes(Math.random() > 0.5 ? ['idle', 'looking'] : ART_WATCHING_ANIMATION)
-        tour.gestureTimer = 7 + Math.random() * 6
+        if (lively && tour.gestureActive) {
+          setModes(['lookAround', 'looking'])
+          tour.gestureActive = false
+          tour.gestureTimer = 6 + Math.random() * 5
+        } else if (lively && Math.random() < 0.28) {
+          const gesture = Math.random() < 0.5 ? 'clapping' : 'rallying'
+          setModes(Math.random() < 0.5 ? [gesture, 'looking'] : ['lookAround', gesture])
+          tour.gestureActive = true
+          tour.gestureTimer = gesture === 'rallying' ? 6.4 : 1.5
+        } else {
+          setModes(lively
+            ? (Math.random() > 0.5 ? ['lookAround', 'looking'] : ['looking', 'lookAround'])
+            : (Math.random() > 0.5 ? ['idle', 'looking'] : ART_WATCHING_ANIMATION))
+          tour.gestureTimer = 7 + Math.random() * 6
+        }
       }
       if (tour.wait <= 0) {
         tour.phase = 'talking'
         tour.wait = 15 + Math.random() * 8
         tour.gestureTimer = 2.5 + Math.random() * 2
+        tour.gestureActive = false
         setModes(TALK_ANIMATION)
       }
       return
@@ -202,15 +218,36 @@ function GroupTour({ planRef }) {
     tour.gestureTimer -= delta
 
     if (tour.gestureTimer <= 0) {
-      const speaker = Math.random() < 0.5 ? 0 : 1
-      const choice = Math.random()
-      const gesture = speaker === 0 && choice < 0.14
-        ? 'angryPoint'
-        : choice < 0.34
-          ? 'laughing'
-          : 'pointing'
-      setModes(speaker === 0 ? [gesture, 'talk'] : ['talk', gesture])
-      tour.gestureTimer = 2.8 + Math.random() * 2.4
+      if (lively) {
+        const choice = Math.random()
+        if (choice < 0.1) {
+          setModes(['reachingOut', 'shovedReaction'])
+          tour.gestureTimer = 4.6
+        } else if (choice < 0.23) {
+          setModes(['rallying', 'talk'])
+          tour.gestureTimer = 6.4
+        } else if (choice < 0.4) {
+          setModes(['clapping', 'talk'])
+          tour.gestureTimer = 1.5
+        } else if (choice < 0.58) {
+          setModes(['pointing', 'talk'])
+          tour.gestureTimer = 3.2
+        } else {
+          const speaker = Math.random() < 0.5 ? 0 : 1
+          setModes(speaker === 0 ? ['laughing', 'talk'] : ['talk', 'laughing'])
+          tour.gestureTimer = 4
+        }
+      } else {
+        const speaker = Math.random() < 0.5 ? 0 : 1
+        const choice = Math.random()
+        const gesture = speaker === 0 && choice < 0.14
+          ? 'angryPoint'
+          : choice < 0.34
+            ? 'laughing'
+            : 'pointing'
+        setModes(speaker === 0 ? [gesture, 'talk'] : ['talk', gesture])
+        tour.gestureTimer = 2.8 + Math.random() * 2.4
+      }
     }
 
     if (tour.wait <= 0) {
@@ -230,7 +267,7 @@ function GroupTour({ planRef }) {
       <group ref={firstRef} scale={PAIR_SCALE}>
         {avatarsReady && (
           <VRMAvatar
-            avatarType="npc02"
+            avatarType={avatarTypes[0]}
             showLoadingFallback={false}
             skipWhenDistant
             isMoving={modes[0] === 'walk'}
@@ -242,7 +279,7 @@ function GroupTour({ planRef }) {
       <group ref={secondRef} scale={PAIR_SCALE}>
         {avatarsReady && (
           <VRMAvatar
-            avatarType="npc03"
+            avatarType={avatarTypes[1]}
             showLoadingFallback={false}
             skipWhenDistant
             isMoving={modes[1] === 'walk'}
@@ -365,6 +402,12 @@ function GalleryNPCs() {
     <>
       <GroupTour planRef={planRef} />
       <SoloTour planRef={planRef} />
+      <GroupTour
+        planRef={planRef}
+        avatarTypes={['npc05', 'npc06']}
+        loadDelay={22000}
+        lively
+      />
     </>
   )
 }
