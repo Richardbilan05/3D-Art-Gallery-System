@@ -89,6 +89,7 @@ function Gallery({ user, onLogout }) {
   const galleryLightTargetRef = useRef(1)
   const lightSwitchPromptRef = useRef(null)
   const touchModeRef = useRef(isTouchDevice)
+  const pointerLockControlsRef = useRef(null)
   const [sceneReady, setSceneReady] = useState(false)
   const [nearbyLightSwitch, setNearbyLightSwitch] = useState(false)
   const [activeArtworkId, setActiveArtworkId] = useState(null)
@@ -112,6 +113,13 @@ function Gallery({ user, onLogout }) {
   const handleCameraInput = useCallback(() => {
     inputRef.current.cameraInput = true
   }, [])
+
+  const handleGalleryDoubleClick = useCallback((event) => {
+    if (isTouchDevice) return
+    const target = event.target instanceof Element ? event.target : null
+    if (target?.closest('.frame-collection-site, .chat-ui, button, input, textarea, [data-frame-collection-scroll="true"]')) return
+    pointerLockControlsRef.current?.lock?.()
+  }, [isTouchDevice])
 
   const toggleGalleryLights = useCallback(() => {
     const nextTarget = galleryLightTargetRef.current > 0.5 ? 0 : 1
@@ -258,7 +266,10 @@ function Gallery({ user, onLogout }) {
   }, [])
 
   return (
-    <div className={`gallery-container${activeArtworkId ? ' frame-collection-open' : ''}`}>
+    <div
+      className={`gallery-container${activeArtworkId ? ' frame-collection-open' : ''}`}
+      onDoubleClick={handleGalleryDoubleClick}
+    >
       <button className="logout-button" onClick={onLogout}>Exit Gallery</button>
       <button
         type="button"
@@ -318,6 +329,7 @@ function Gallery({ user, onLogout }) {
         
         {!isTouchDevice && (
           <PointerLockControls
+            ref={pointerLockControlsRef}
             selector={activeArtworkId
               ? '.gallery-container canvas[data-artwork-pointer-lock-disabled]'
               : '.gallery-container canvas'}
