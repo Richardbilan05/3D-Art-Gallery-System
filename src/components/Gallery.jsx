@@ -96,6 +96,7 @@ function Gallery({ user, onLogout }) {
     moveY: 0,
     lookDeltaX: 0,
     lookDeltaY: 0,
+    cameraInput: false,
     jumpRequested: false,
     tapX: 0,
     tapY: 0,
@@ -105,6 +106,10 @@ function Gallery({ user, onLogout }) {
 
   const handleArtworkCandidate = useCallback((artworkId) => {
     setActiveArtworkId(artworkId)
+  }, [])
+
+  const handleCameraInput = useCallback(() => {
+    inputRef.current.cameraInput = true
   }, [])
 
   const toggleGalleryLights = useCallback(() => {
@@ -309,8 +314,13 @@ function Gallery({ user, onLogout }) {
           )
         ))}
         
-        {!isTouchDevice && !activeArtworkId && (
-          <PointerLockControls selector=".gallery-container canvas" />
+        {!isTouchDevice && (
+          <PointerLockControls
+            selector={activeArtworkId
+              ? '.gallery-container canvas[data-artwork-pointer-lock-disabled]'
+              : '.gallery-container canvas'}
+            onChange={handleCameraInput}
+          />
         )}
       </Canvas>
 

@@ -89,6 +89,10 @@ const ARTWORK_FRAME_HEIGHT = 3.8
 const ARTWORK_IMAGE_WIDTH = 4.28
 const ARTWORK_IMAGE_HEIGHT = 3.28
 const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.25
+const ARTWORK_EXIT_MOVEMENT_KEYS = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+])
 
 function PictureLight({ galleryLightTargetRef, enabled = true }) {
   const lightRef = useRef(null)
@@ -357,6 +361,11 @@ function GalleryRoom({
   const isJumping = useRef(false)
   const jumpVelocity = useRef(0)
   const artworkRefs = useRef(new Map())
+  const activeArtworkIdRef = useRef(activeArtworkId)
+  const dismissedArtworkIdRef = useRef(null)
+  activeArtworkIdRef.current = dismissedArtworkIdRef.current === activeArtworkId
+    ? null
+    : activeArtworkId
   const lightSwitchRef = useRef(null)
   const nearbyArtworkRef = useRef(null)
   const artworkScanElapsed = useRef(1)
@@ -461,12 +470,25 @@ function GalleryRoom({
     // framing the camera moves independently; using it here would make the
     // target flicker in and out of range and cause a repeated camera bump.
     const interactionOrigin = playerPositionRef.current ?? camera.position
-    if (activeArtworkId) {
+    const dismissedArtworkId = dismissedArtworkIdRef.current
+    if (dismissedArtworkId) {
+      const dismissedArtwork = artworkRefs.current.get(dismissedArtworkId)
+      if (!dismissedArtwork) {
+        dismissedArtworkIdRef.current = null
+      } else {
+        dismissedArtwork.getWorldPosition(interactionVectors.current.artworkPosition)
+        if (interactionOrigin.distanceTo(interactionVectors.current.artworkPosition) > ARTWORK_INTERACTION_DISTANCE + 0.8) {
+          dismissedArtworkIdRef.current = null
+        }
+      }
+    }
+    const suppressedArtworkId = dismissedArtworkIdRef.current
+    if (activeArtworkId && activeArtworkId !== suppressedArtworkId) {
       const currentArtwork = studentFrames.find((artwork) => artwork.id === activeArtworkId)
       if (currentArtwork && isArtworkInteractable(currentArtwork)) return currentArtwork
     }
     const candidates = studentFrames
-      .filter((artwork) => isArtworkInteractable(artwork))
+      .filter((artwork) => artwork.id !== suppressedArtworkId && isArtworkInteractable(artwork))
       .sort((first, second) => {
         const firstGroup = artworkRefs.current.get(first.id)
         const secondGroup = artworkRefs.current.get(second.id)
@@ -504,6 +526,36 @@ function GalleryRoom({
       if (typeof HTMLElement !== 'undefined' && event.target instanceof HTMLElement &&
           event.target.closest('[data-frame-collection-scroll="true"]')) return
       if (isEditableTarget(event.target)) return
+
+      if (ARTWORK_EXIT_MOVEMENT_KEYS.has(event.code) && !event.repeat) {
+        const focusedArtworkId = activeArtworkIdRef.current
+        const leavingArtworkView = Boolean(
+          focusedArtworkId || framingArtworkRef.current || artworkFocusActiveRef.current
+        )
+
+        if (focusedArtworkId) {
+          dismissedArtworkIdRef.current = focusedArtworkId
+          activeArtworkIdRef.current = null
+          nearbyArtworkRef.current = null
+          onArtworkCandidate?.(null)
+        }
+
+        if (leavingArtworkView) {
+          // Stop the camera from steering the visitor while its position eases
+          // back behind the character. Keep the current heading under user control.
+          artworkFocusActiveRef.current = false
+          artworkViewVectors.current.cachedArtworkId = null
+
+          if (!touchEnabled && document.pointerLockElement !== gl.domElement) {
+            try {
+              const lockRequest = gl.domElement.requestPointerLock?.()
+              lockRequest?.catch?.(() => {})
+            } catch {
+              // Pointer-lock remains available through the canvas click fallback.
+            }
+          }
+        }
+      }
 
       if (event.code === 'KeyR') {
         if (event.repeat) return
@@ -553,7 +605,7 @@ function GalleryRoom({
       document.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('keyup', handleKeyUp)
     }
-  }, [onToggleGalleryLights])
+  }, [gl, onArtworkCandidate, onToggleGalleryLights, touchEnabled])
 
   useFrame((state, delta) => {
     // Keep the walk/run pace comfortable and give collision resolution a
@@ -579,6 +631,13 @@ function GalleryRoom({
         inputRef.current.jumpRequested = false
       }
       return
+    }
+
+    if (inputRef?.current?.cameraInput) {
+      inputRef.current.cameraInput = false
+      if (!activeArtworkIdRef.current && framingArtworkRef.current) {
+        artworkFocusActiveRef.current = false
+      }
     }
 
     if (inputRef?.current?.tapRequested) {
@@ -623,6 +682,9 @@ function GalleryRoom({
     if (touchEnabled && inputRef?.current) {
       const { lookDeltaX = 0, lookDeltaY = 0 } = inputRef.current
       if (lookDeltaX || lookDeltaY) {
+        if (!activeArtworkIdRef.current && framingArtworkRef.current) {
+          artworkFocusActiveRef.current = false
+        }
         camera.rotation.y -= lookDeltaX * 0.003
         camera.rotation.x -= lookDeltaY * 0.003
         camera.rotation.x = THREE.MathUtils.clamp(
@@ -667,6 +729,9 @@ function GalleryRoom({
     }
     
     const isMoving = moveDir.lengthSq() > 0.0001
+    if (!activeArtworkIdRef.current && framingArtworkRef.current && isMoving) {
+      artworkFocusActiveRef.current = false
+    }
     if (isMoving) {
       moveDir.normalize()
       characterRotation.current = Math.atan2(moveDir.x, moveDir.z)
@@ -789,7 +854,10 @@ function GalleryRoom({
     playerPosition.x = resolvedX
     playerPosition.z = resolvedZ
 
-    const activeArtwork = activeArtworkId ? artworkRefs.current.get(activeArtworkId) : null
+    const dismissedActiveArtwork = activeArtworkId === dismissedArtworkIdRef.current
+    const activeArtwork = activeArtworkId && !dismissedActiveArtwork
+      ? artworkRefs.current.get(activeArtworkId)
+      : null
     if (activeArtwork) {
       const view = artworkViewVectors.current
       const aspect = Math.max(camera.aspect || gl.domElement.clientWidth / Math.max(gl.domElement.clientHeight, 1), 0.1)
@@ -871,13 +939,16 @@ function GalleryRoom({
       if (framingArtworkRef.current) {
         const returnBlend = 1 - Math.exp(-7 * delta)
         camera.position.lerp(desiredPosition, returnBlend)
-        camera.quaternion.slerp(view.preFocusCameraQuaternion, returnBlend)
+        const restoreViewDirection = artworkFocusActiveRef.current
+        if (restoreViewDirection) {
+          camera.quaternion.slerp(view.preFocusCameraQuaternion, returnBlend)
+        }
         if (
           camera.position.distanceTo(desiredPosition) < 0.04 &&
-          camera.quaternion.angleTo(view.preFocusCameraQuaternion) < 0.01
+          (!restoreViewDirection || camera.quaternion.angleTo(view.preFocusCameraQuaternion) < 0.01)
         ) {
           camera.position.copy(desiredPosition)
-          camera.quaternion.copy(view.preFocusCameraQuaternion)
+          if (restoreViewDirection) camera.quaternion.copy(view.preFocusCameraQuaternion)
           framingArtworkRef.current = false
           artworkFocusActiveRef.current = false
           view.cachedArtworkId = null
@@ -895,13 +966,16 @@ function GalleryRoom({
       if (framingArtworkRef.current) {
         const returnBlend = 1 - Math.exp(-7 * delta)
         camera.position.lerp(desiredPosition, returnBlend)
-        camera.quaternion.slerp(view.preFocusCameraQuaternion, returnBlend)
+        const restoreViewDirection = artworkFocusActiveRef.current
+        if (restoreViewDirection) {
+          camera.quaternion.slerp(view.preFocusCameraQuaternion, returnBlend)
+        }
         if (
           camera.position.distanceTo(desiredPosition) < 0.04 &&
-          camera.quaternion.angleTo(view.preFocusCameraQuaternion) < 0.01
+          (!restoreViewDirection || camera.quaternion.angleTo(view.preFocusCameraQuaternion) < 0.01)
         ) {
           camera.position.copy(desiredPosition)
-          camera.quaternion.copy(view.preFocusCameraQuaternion)
+          if (restoreViewDirection) camera.quaternion.copy(view.preFocusCameraQuaternion)
           framingArtworkRef.current = false
           artworkFocusActiveRef.current = false
           view.cachedArtworkId = null
