@@ -41,7 +41,7 @@ const CEILING_LIGHT_OFF = new THREE.Color('#625f59')
 const CEILING_EMISSIVE_ON = new THREE.Color('#fff1d9')
 const CEILING_EMISSIVE_OFF = new THREE.Color('#000000')
 
-function FloorTile({ marbleTexture, marbleHeightTexture, width, length, positionY, centerX, centerZ }) {
+function FloorTile({ marbleTexture, marbleHeightTexture, width, length, positionY, centerX, centerZ, lowPower = false }) {
   const geometry = useMemo(() => {
     const floor = new THREE.PlaneGeometry(width, length)
     const uv = floor.attributes.uv
@@ -67,21 +67,25 @@ function FloorTile({ marbleTexture, marbleHeightTexture, width, length, position
       geometry={geometry}
       receiveShadow
     >
-      <meshPhysicalMaterial map={marbleTexture} bumpMap={marbleHeightTexture} side={THREE.DoubleSide} {...stoneMaterial} />
+      {lowPower
+        ? <meshBasicMaterial map={marbleTexture} color="#c9c4bb" side={THREE.DoubleSide} />
+        : <meshPhysicalMaterial map={marbleTexture} bumpMap={marbleHeightTexture} side={THREE.DoubleSide} {...stoneMaterial} />}
     </mesh>
   )
 }
 
-function CeilingTile({ width, length, positionY, centerX, centerZ }) {
+function CeilingTile({ width, length, positionY, centerX, centerZ, lowPower = false }) {
   return (
     <mesh rotation={[Math.PI / 2, 0, 0]} position={[centerX, positionY, centerZ]}>
       <planeGeometry args={[width, length]} />
-      <meshStandardMaterial {...ceilingMaterial} />
+      {lowPower
+        ? <meshBasicMaterial color="#77756f" side={THREE.DoubleSide} />
+        : <meshStandardMaterial {...ceilingMaterial} />}
     </mesh>
   )
 }
 
-function GalleryWall({ wall }) {
+function GalleryWall({ wall, lowPower = false }) {
   const width = wall.maxX - wall.minX
   const height = wall.maxY - wall.minY
   const depth = wall.maxZ - wall.minZ
@@ -91,11 +95,15 @@ function GalleryWall({ wall }) {
       <group name={`gallery-${wall.id}`} position={[(wall.minX + wall.maxX) / 2, (wall.minY + wall.maxY) / 2, (wall.minZ + wall.maxZ) / 2]}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[width, height, depth]} />
-          <meshStandardMaterial color="#d8d5cf" metalness={0.12} roughness={0.46} transparent opacity={0.42} />
+          {lowPower
+            ? <meshBasicMaterial color="#d8d5cf" transparent opacity={0.42} />
+            : <meshStandardMaterial color="#d8d5cf" metalness={0.12} roughness={0.46} transparent opacity={0.42} />}
         </mesh>
         <mesh position={[0, height / 2 - 0.045, 0]} castShadow>
           <boxGeometry args={[width + 0.08, 0.09, 0.14]} />
-          <meshStandardMaterial color="#777773" metalness={0.28} roughness={0.42} />
+          {lowPower
+            ? <meshBasicMaterial color="#777773" />
+            : <meshStandardMaterial color="#777773" metalness={0.28} roughness={0.42} />}
         </mesh>
       </group>
     )
@@ -109,12 +117,14 @@ function GalleryWall({ wall }) {
       castShadow
     >
       <boxGeometry args={[width, height, depth]} />
-      <meshStandardMaterial color="#f2eee7" roughness={0.88} />
+      {lowPower
+        ? <meshBasicMaterial color="#a9a49b" />
+        : <meshStandardMaterial color="#f2eee7" roughness={0.88} />}
     </mesh>
   )
 }
 
-function CeilingLights({ y, prefix, lightTargetRef, enabled = true }) {
+function CeilingLights({ y, prefix, lightTargetRef, enabled = true, lowPower = false }) {
   const rows = [-21, -7, 7, 21]
   const materialsRef = useRef([])
   const pointLightsRef = useRef([])
@@ -123,11 +133,12 @@ function CeilingLights({ y, prefix, lightTargetRef, enabled = true }) {
     x,
     z,
     index: rowIndex * rows.length + columnIndex,
-    hasPointLight: (rowIndex + columnIndex) % 2 === 0,
+    hasPointLight: (rowIndex + columnIndex) % 4 === 0,
   })))
 
   useFrame((_, delta) => {
     if (!lightTargetRef) return
+    if (Math.abs(lightTargetRef.current - levelRef.current) < 0.001) return
     levelRef.current = THREE.MathUtils.damp(levelRef.current, lightTargetRef.current, 4, delta)
     const level = levelRef.current
     for (const material of materialsRef.current) {
@@ -152,7 +163,7 @@ function CeilingLights({ y, prefix, lightTargetRef, enabled = true }) {
           emissiveIntensity={enabled ? 0.52 : 0}
         />
       </mesh>
-      {hasPointLight && (
+      {hasPointLight && !lowPower && (
         <pointLight
           ref={(node) => { pointLightsRef.current[index] = node }}
           position={[0, -0.2, 0]}
@@ -166,10 +177,10 @@ function CeilingLights({ y, prefix, lightTargetRef, enabled = true }) {
   ))
 }
 
-function GalleryFillLights({ targetRef }) {
+function GalleryFillLights({ targetRef, lowPower = false }) {
   const keyLightRef = useRef(null)
   useFrame((_, delta) => {
-    if (keyLightRef.current) {
+    if (keyLightRef.current && Math.abs(keyLightRef.current.intensity - 1.1 * targetRef.current) > 0.001) {
       keyLightRef.current.intensity = THREE.MathUtils.damp(
         keyLightRef.current.intensity,
         1.1 * targetRef.current,
@@ -179,6 +190,8 @@ function GalleryFillLights({ targetRef }) {
     }
   })
 
+  if (lowPower) return null
+
   return (
     <>
       <pointLight ref={keyLightRef} position={[0, 5.4, 0]} color="#fff6e8" intensity={1.1} distance={70} decay={1.6} />
@@ -187,7 +200,7 @@ function GalleryFillLights({ targetRef }) {
   )
 }
 
-function Staircase({ marbleTexture, marbleHeightTexture }) {
+function Staircase({ marbleTexture, marbleHeightTexture, lowPower = false }) {
   const geometry = useMemo(() => {
     const width = STAIR_LAYOUT.maxX - STAIR_LAYOUT.minX
     const centerX = (STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2
@@ -251,38 +264,40 @@ function Staircase({ marbleTexture, marbleHeightTexture }) {
       receiveShadow
       castShadow
     >
-      <meshPhysicalMaterial map={marbleTexture} bumpMap={marbleHeightTexture} side={THREE.DoubleSide} {...stairStoneMaterial} />
+      {lowPower
+        ? <meshBasicMaterial map={marbleTexture} color="#c9c4bb" side={THREE.DoubleSide} />
+        : <meshPhysicalMaterial map={marbleTexture} bumpMap={marbleHeightTexture} side={THREE.DoubleSide} {...stairStoneMaterial} />}
     </mesh>
   )
 }
 
-function GalleryArchitecture({ marbleTexture, marbleHeightTexture, galleryLightTargetRef }) {
+function GalleryArchitecture({ marbleTexture, marbleHeightTexture, galleryLightTargetRef, lowPower = false }) {
   return (
     <group name="expanded-gallery-architecture">
       {/* One continuous ground floor eliminates the open edges from the old layout. */}
-      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={56} length={56} positionY={0} centerX={0} centerZ={0} />
+      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={56} length={56} positionY={0} centerX={0} centerZ={0} lowPower={lowPower} />
 
       {/* Upper floor follows the same footprint, with one accurately sized stair opening. */}
-      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={westFloorWidth} length={56} positionY={GALLERY_DIMENSIONS.floorHeight} centerX={westFloorCenterX} centerZ={0} />
-      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={eastFloorWidth} length={56} positionY={GALLERY_DIMENSIONS.floorHeight} centerX={eastFloorCenterX} centerZ={0} />
-      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={stairOpeningWidth} length={southFloorLength} positionY={GALLERY_DIMENSIONS.floorHeight} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={southFloorCenterZ} />
-      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={stairOpeningWidth} length={northFloorLength} positionY={GALLERY_DIMENSIONS.floorHeight} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={northFloorCenterZ} />
+      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={westFloorWidth} length={56} positionY={GALLERY_DIMENSIONS.floorHeight} centerX={westFloorCenterX} centerZ={0} lowPower={lowPower} />
+      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={eastFloorWidth} length={56} positionY={GALLERY_DIMENSIONS.floorHeight} centerX={eastFloorCenterX} centerZ={0} lowPower={lowPower} />
+      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={stairOpeningWidth} length={southFloorLength} positionY={GALLERY_DIMENSIONS.floorHeight} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={southFloorCenterZ} lowPower={lowPower} />
+      <FloorTile marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} width={stairOpeningWidth} length={northFloorLength} positionY={GALLERY_DIMENSIONS.floorHeight} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={northFloorCenterZ} lowPower={lowPower} />
 
       {/* Continuous warm ivory ceilings; only the ground-floor stairwell stays open. */}
-      <CeilingTile width={westFloorWidth} length={56} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={westFloorCenterX} centerZ={0} />
-      <CeilingTile width={eastFloorWidth} length={56} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={eastFloorCenterX} centerZ={0} />
-      <CeilingTile width={stairOpeningWidth} length={southFloorLength} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={southFloorCenterZ} />
-      <CeilingTile width={stairOpeningWidth} length={northFloorLength} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={northFloorCenterZ} />
-      <CeilingTile width={56} length={56} positionY={GALLERY_DIMENSIONS.upperCeiling} centerX={0} centerZ={0} />
+      <CeilingTile width={westFloorWidth} length={56} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={westFloorCenterX} centerZ={0} lowPower={lowPower} />
+      <CeilingTile width={eastFloorWidth} length={56} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={eastFloorCenterX} centerZ={0} lowPower={lowPower} />
+      <CeilingTile width={stairOpeningWidth} length={southFloorLength} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={southFloorCenterZ} lowPower={lowPower} />
+      <CeilingTile width={stairOpeningWidth} length={northFloorLength} positionY={GALLERY_DIMENSIONS.groundCeiling} centerX={(STAIR_LAYOUT.minX + STAIR_LAYOUT.maxX) / 2} centerZ={northFloorCenterZ} lowPower={lowPower} />
+      <CeilingTile width={56} length={56} positionY={GALLERY_DIMENSIONS.upperCeiling} centerX={0} centerZ={0} lowPower={lowPower} />
 
-      <CeilingLights y={GALLERY_DIMENSIONS.groundCeiling - 0.08} prefix="ground-linear-light" lightTargetRef={galleryLightTargetRef} />
-      <CeilingLights y={GALLERY_DIMENSIONS.upperCeiling - 0.08} prefix="upper-linear-light" />
+      <CeilingLights y={GALLERY_DIMENSIONS.groundCeiling - 0.08} prefix="ground-linear-light" lightTargetRef={galleryLightTargetRef} lowPower={lowPower} />
+      <CeilingLights y={GALLERY_DIMENSIONS.upperCeiling - 0.08} prefix="upper-linear-light" lowPower={lowPower} />
 
       {/* Perimeter, room dividers, and collision use the same wall footprint list. */}
-      {GALLERY_WALLS.map((wall) => <GalleryWall key={wall.id} wall={wall} />)}
+      {GALLERY_WALLS.map((wall) => <GalleryWall key={wall.id} wall={wall} lowPower={lowPower} />)}
 
-      <GalleryFillLights targetRef={galleryLightTargetRef} />
-      <Staircase marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} />
+      <GalleryFillLights targetRef={galleryLightTargetRef} lowPower={lowPower} />
+      <Staircase marbleTexture={marbleTexture} marbleHeightTexture={marbleHeightTexture} lowPower={lowPower} />
     </group>
   )
 }

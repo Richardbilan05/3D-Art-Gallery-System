@@ -12,38 +12,48 @@ import ChatUI from './ChatUI'
 import MobileControls from './MobileControls'
 import './Gallery.css'
 
-const GalleryLighting = memo(function GalleryLighting({ targetRef }) {
+const GALLERY_LIGHT_LEVELS = [
+  ['ambient', 0.68, 0.24],
+  ['hemisphere', 0.28, 0.1],
+  ['center', 0.65, 0],
+  ['north', 0.52, 0],
+  ['south', 0.52, 0],
+  ['east', 0.52, 0],
+  ['west', 0.52, 0],
+]
+
+const MOBILE_GALLERY_LIGHT_LEVELS = [
+  ['ambient', 0.95, 0.42],
+  ['hemisphere', 0.42, 0.16],
+]
+
+const GalleryLighting = memo(function GalleryLighting({ targetRef, lowPower = false }) {
   const lights = useRef({})
+  const lightLevels = lowPower ? MOBILE_GALLERY_LIGHT_LEVELS : GALLERY_LIGHT_LEVELS
 
   useFrame((_, delta) => {
     const target = targetRef.current
-    const values = [
-      ['ambient', 0.68, 0.24],
-      ['hemisphere', 0.28, 0.1],
-      ['center', 0.65, 0],
-      ['north', 0.52, 0],
-      ['south', 0.52, 0],
-      ['east', 0.52, 0],
-      ['west', 0.52, 0],
-    ]
-
-    for (const [name, onIntensity, offIntensity] of values) {
+    for (const [name, onIntensity, offIntensity] of lightLevels) {
       const light = lights.current[name]
       if (!light) continue
-      const intensity = offIntensity + (onIntensity - offIntensity) * target
-      light.intensity = THREE.MathUtils.damp(light.intensity, intensity, 4, delta)
+      const desiredIntensity = offIntensity + (onIntensity - offIntensity) * target
+      if (Math.abs(light.intensity - desiredIntensity) > 0.001) {
+        light.intensity = THREE.MathUtils.damp(light.intensity, desiredIntensity, 4, delta)
+      }
     }
   })
 
   return (
     <>
-      <ambientLight ref={(node) => { lights.current.ambient = node }} intensity={0.68} color="#fffaf2" />
-      <hemisphereLight ref={(node) => { lights.current.hemisphere = node }} args={['#fffdf8', '#d8d0c3', 0.28]} />
-      <pointLight ref={(node) => { lights.current.center = node }} position={[0, 4, 0]} intensity={0.65} color="#fffaf2" />
-      <pointLight ref={(node) => { lights.current.north = node }} position={[0, 3, -15]} intensity={0.52} color="#fff7ed" />
-      <pointLight ref={(node) => { lights.current.south = node }} position={[0, 3, 15]} intensity={0.52} color="#fff7ed" />
-      <pointLight ref={(node) => { lights.current.east = node }} position={[15, 3, 0]} intensity={0.52} color="#fff7ed" />
-      <pointLight ref={(node) => { lights.current.west = node }} position={[-15, 3, 0]} intensity={0.52} color="#fff7ed" />
+      <ambientLight ref={(node) => { lights.current.ambient = node }} intensity={lowPower ? 0.95 : 0.68} color="#fffaf2" />
+      <hemisphereLight ref={(node) => { lights.current.hemisphere = node }} args={['#fffdf8', '#d8d0c3', lowPower ? 0.42 : 0.28]} />
+      {!lowPower && <>
+        <pointLight ref={(node) => { lights.current.center = node }} position={[0, 4, 0]} intensity={0.65} color="#fffaf2" />
+        <pointLight ref={(node) => { lights.current.north = node }} position={[0, 3, -15]} intensity={0.52} color="#fff7ed" />
+        <pointLight ref={(node) => { lights.current.south = node }} position={[0, 3, 15]} intensity={0.52} color="#fff7ed" />
+        <pointLight ref={(node) => { lights.current.east = node }} position={[15, 3, 0]} intensity={0.52} color="#fff7ed" />
+        <pointLight ref={(node) => { lights.current.west = node }} position={[-15, 3, 0]} intensity={0.52} color="#fff7ed" />
+      </>}
     </>
   )
 })
@@ -253,13 +263,18 @@ function Gallery({ user, onLogout }) {
         {thirdPerson ? '1st Person' : '3rd Person'}
       </button>
 
-      <Canvas shadows camera={{ position: [0, 1.8, 5], fov: 75 }}>
-        <GalleryLighting targetRef={galleryLightTargetRef} />
+      <Canvas
+        dpr={isTouchDevice ? 1 : [1, 1.5]}
+        gl={{ antialias: !isTouchDevice, powerPreference: 'high-performance', stencil: false }}
+        camera={{ position: [0, 1.8, 5], fov: 75 }}
+      >
+        <GalleryLighting targetRef={galleryLightTargetRef} lowPower={isTouchDevice} />
         
         <GalleryRoom
           onPositionChange={handleMove}
           inputRef={inputRef}
           touchEnabled={isTouchDevice}
+          lowPower={isTouchDevice}
           thirdPerson={thirdPerson}
           galleryLightTargetRef={galleryLightTargetRef}
           activeArtworkId={activeArtworkId}

@@ -38,6 +38,7 @@ function MobileControls({ inputRef }) {
   }
 
   const handleJoystickDown = (event) => {
+    if (joystickPointer.current !== null) return
     event.preventDefault()
     event.stopPropagation()
     joystickPointer.current = event.pointerId
@@ -84,7 +85,7 @@ function MobileControls({ inputRef }) {
     const activePointer = cameraPointer.current
     if (activePointer?.id !== event.pointerId) return
     event.preventDefault()
-    if (event.type !== 'pointercancel' && !activePointer.moved) {
+    if (event.type !== 'pointercancel' && event.type !== 'lostpointercapture' && !activePointer.moved) {
       inputRef.current.tapX = event.clientX
       inputRef.current.tapY = event.clientY
       inputRef.current.tapRequested = true
@@ -119,6 +120,7 @@ function MobileControls({ inputRef }) {
         onPointerMove={handleCameraPointerMove}
         onPointerUp={handleCameraPointerUp}
         onPointerCancel={handleCameraPointerUp}
+        onLostPointerCapture={handleCameraPointerUp}
       />
 
       <div
@@ -128,6 +130,7 @@ function MobileControls({ inputRef }) {
         onPointerMove={updateJoystick}
         onPointerUp={handleJoystickUp}
         onPointerCancel={handleJoystickUp}
+        onLostPointerCapture={handleJoystickUp}
       >
         <div ref={knobRef} className="mobile-joystick-knob" />
         <span className="mobile-control-label">JOYSTICK</span>

@@ -111,6 +111,7 @@ function transitionAction(bundle, nextName) {
 function VRMAvatar({
   avatarType = 'male',
   showLoadingFallback = true,
+  active = true,
   isMoving = false,
   isJumping = false,
   isWalking = false,
@@ -214,7 +215,7 @@ function VRMAvatar({
 
   useFrame((_, delta) => {
     const bundle = bundleRef.current
-    if (!bundle) return
+    if (!bundle || !active) return
     try {
       bundle.mixer.update(delta)
       bundle.vrm.update(delta)

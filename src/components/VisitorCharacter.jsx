@@ -115,6 +115,7 @@ function VisitorCharacter({ player, chatMessage, isLocal = false, visible = true
         <AvatarErrorBoundary fallback={<CharacterFallback />}>
           <VRMAvatar
             avatarType={player?.avatarType}
+            active={visible}
             isMoving={Boolean(player?.isMoving)}
             isJumping={Boolean(player?.isJumping)}
           />

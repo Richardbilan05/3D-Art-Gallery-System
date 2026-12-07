@@ -94,18 +94,19 @@ const ARTWORK_IMAGE_WIDTH = 4.28
 const ARTWORK_IMAGE_HEIGHT = 3.28
 const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.25
 
-function PictureLight({ galleryLightTargetRef }) {
+function PictureLight({ galleryLightTargetRef, enabled = true }) {
   const lightRef = useRef(null)
   const targetRef = useRef(null)
   const materialRef = useRef(null)
   const levelRef = useRef(1)
 
   useLayoutEffect(() => {
-    if (!lightRef.current || !targetRef.current) return undefined
+    if (!enabled || !lightRef.current || !targetRef.current) return undefined
     lightRef.current.target = targetRef.current
-  }, [])
+  }, [enabled])
 
   useFrame((_, delta) => {
+    if (Math.abs(galleryLightTargetRef.current - levelRef.current) < 0.001) return
     levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 4, delta)
     const level = levelRef.current
     if (materialRef.current) materialRef.current.emissiveIntensity = 2.1 - 1.15 * level
@@ -136,16 +137,18 @@ function PictureLight({ galleryLightTargetRef }) {
         />
       </mesh>
       <object3D ref={targetRef} position={[0, -0.1, 0.05]} />
-      <spotLight
-        ref={lightRef}
-        position={[0, PICTURE_LIGHT_HEIGHT, 0.42]}
-        color="#fff0d2"
-        intensity={3.6}
-        distance={6}
-        angle={0.78}
-        penumbra={0.96}
-        decay={2}
-      />
+      {enabled && (
+        <spotLight
+          ref={lightRef}
+          position={[0, PICTURE_LIGHT_HEIGHT, 0.42]}
+          color="#fff0d2"
+          intensity={3.6}
+          distance={6}
+          angle={0.78}
+          penumbra={0.96}
+          decay={2}
+        />
+      )}
     </group>
   )
 }
@@ -160,6 +163,7 @@ function GalleryLightSwitch({ switchRef, galleryLightTargetRef, onClick }) {
   const offEmissive = useRef(new THREE.Color('#000000'))
 
   useFrame((_, delta) => {
+    if (Math.abs(galleryLightTargetRef.current - levelRef.current) < 0.001) return
     levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 8, delta)
     const level = levelRef.current
     if (leverRef.current) {
@@ -211,11 +215,12 @@ function GalleryLightSwitch({ switchRef, galleryLightTargetRef, onClick }) {
   )
 }
 
-function ArtworkSurface({ texture, galleryLightTargetRef }) {
+function ArtworkSurface({ texture, galleryLightTargetRef, lowPower = false }) {
   const materialRef = useRef(null)
   const levelRef = useRef(1)
 
   useFrame((_, delta) => {
+    if (Math.abs(galleryLightTargetRef.current - levelRef.current) < 0.001) return
     levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 4, delta)
     if (materialRef.current) materialRef.current.emissiveIntensity = 0.32 - 0.26 * levelRef.current
   })
@@ -223,15 +228,17 @@ function ArtworkSurface({ texture, galleryLightTargetRef }) {
   return (
     <mesh position={[0, 0.035, 0.012]}>
       <planeGeometry args={[ARTWORK_IMAGE_WIDTH, ARTWORK_IMAGE_HEIGHT]} />
-      <meshStandardMaterial
-        ref={materialRef}
-        map={texture}
-        emissiveMap={texture}
-        emissive="#fff8e9"
-        emissiveIntensity={0.06}
-        roughness={0.72}
-        metalness={0}
-      />
+      {lowPower
+        ? <meshBasicMaterial map={texture} toneMapped={false} />
+        : <meshStandardMaterial
+            ref={materialRef}
+            map={texture}
+            emissiveMap={texture}
+            emissive="#fff8e9"
+            emissiveIntensity={0.06}
+            roughness={0.72}
+            metalness={0}
+          />}
     </mesh>
   )
 }
@@ -305,6 +312,7 @@ function GalleryRoom({
   onPositionChange,
   inputRef,
   touchEnabled = false,
+  lowPower = false,
   thirdPerson = false,
   controlsPaused = false,
   galleryLightTargetRef,
@@ -358,10 +366,17 @@ function GalleryRoom({
   const dismissedArtworkIdRef = useRef(null)
   const lightSwitchRef = useRef(null)
   const nearbyArtworkRef = useRef(null)
+  const artworkScanElapsed = useRef(1)
   const nearbyLightSwitchRef = useRef(false)
   const lightSwitchWorldPosition = useRef(new THREE.Vector3())
   const controlsPausedRef = useRef(controlsPaused)
   const interactionRaycaster = useRef(new THREE.Raycaster())
+  const movementVectors = useRef({
+    forward: new THREE.Vector3(),
+    right: new THREE.Vector3(),
+    up: new THREE.Vector3(0, 1, 0),
+    direction: new THREE.Vector3(),
+  })
   const interactionVectors = useRef({
     interactionOrigin: new THREE.Vector3(),
     artworkPosition: new THREE.Vector3(),
@@ -616,11 +631,15 @@ function GalleryRoom({
       }
     }
 
-    const nearbyArtwork = findNearestArtwork()
-    const nearbyArtworkId = nearbyArtwork?.id ?? null
-    if (nearbyArtworkRef.current !== nearbyArtworkId) {
-      nearbyArtworkRef.current = nearbyArtworkId
-      onArtworkCandidate?.(nearbyArtworkId)
+    artworkScanElapsed.current += delta
+    if (artworkScanElapsed.current >= 0.12) {
+      artworkScanElapsed.current = 0
+      const nearbyArtwork = findNearestArtwork()
+      const nearbyArtworkId = nearbyArtwork?.id ?? null
+      if (nearbyArtworkRef.current !== nearbyArtworkId) {
+        nearbyArtworkRef.current = nearbyArtworkId
+        onArtworkCandidate?.(nearbyArtworkId)
+      }
     }
 
     const interactionOrigin = thirdPersonRef.current ? playerPosition : camera.position
@@ -667,15 +686,14 @@ function GalleryRoom({
     }
 
     // Get camera's forward and right vectors
-    const forward = new THREE.Vector3()
-    const right = new THREE.Vector3()
+    const { forward, right, up, direction: moveDir } = movementVectors.current
     camera.getWorldDirection(forward)
     forward.y = 0
     forward.normalize()
-    right.crossVectors(forward, new THREE.Vector3(0, 1, 0))
+    right.crossVectors(forward, up)
     
     // Calculate movement direction based on camera orientation
-    const moveDir = new THREE.Vector3(0, 0, 0)
+    moveDir.set(0, 0, 0)
     
     if (moveForward.current) moveDir.add(forward)
     if (moveBackward.current) moveDir.sub(forward)
@@ -793,20 +811,21 @@ function GalleryRoom({
     // Resolve the final movement against the same wall footprints used by the
     // scene. Substeps prevent tunnelling through a wall at high frame times,
     // while testing each axis separately keeps doorway corners navigable.
-    const totalX = moveAmount.x
-    const totalZ = moveAmount.z
-    const substeps = Math.max(1, Math.ceil(Math.max(Math.abs(totalX), Math.abs(totalZ)) / (PLAYER_RADIUS * 0.5)))
-    const stepX = totalX / substeps
-    const stepZ = totalZ / substeps
     let resolvedX = playerPosition.x
     let resolvedZ = playerPosition.z
 
-    for (let step = 0; step < substeps; step += 1) {
-      const candidateX = resolvedX + stepX
-      if (!collidesWithGallery(candidateX, resolvedZ, playerPosition.y, resolvedX, resolvedZ)) resolvedX = candidateX
+    if (Math.abs(moveAmount.x) > 1e-5 || Math.abs(moveAmount.z) > 1e-5) {
+      const substeps = Math.max(1, Math.ceil(Math.max(Math.abs(moveAmount.x), Math.abs(moveAmount.z)) / (PLAYER_RADIUS * 0.5)))
+      const stepX = moveAmount.x / substeps
+      const stepZ = moveAmount.z / substeps
 
-      const candidateZ = resolvedZ + stepZ
-      if (!collidesWithGallery(resolvedX, candidateZ, playerPosition.y, resolvedX, resolvedZ)) resolvedZ = candidateZ
+      for (let step = 0; step < substeps; step += 1) {
+        const candidateX = resolvedX + stepX
+        if (!collidesWithGallery(candidateX, resolvedZ, playerPosition.y, resolvedX, resolvedZ)) resolvedX = candidateX
+
+        const candidateZ = resolvedZ + stepZ
+        if (!collidesWithGallery(resolvedX, candidateZ, playerPosition.y, resolvedX, resolvedZ)) resolvedZ = candidateZ
+      }
     }
 
     playerPosition.x = resolvedX
@@ -936,11 +955,10 @@ function GalleryRoom({
 
     // Emit position change if moved significantly
     const currentPosition = [playerPosition.x, playerPosition.y, playerPosition.z]
-    const distance = Math.sqrt(
-      Math.pow(currentPosition[0] - lastPosition.current[0], 2) +
-      Math.pow(currentPosition[1] - lastPosition.current[1], 2) +
-      Math.pow(currentPosition[2] - lastPosition.current[2], 2)
-    )
+    const deltaX = currentPosition[0] - lastPosition.current[0]
+    const deltaY = currentPosition[1] - lastPosition.current[1]
+    const deltaZ = currentPosition[2] - lastPosition.current[2]
+    const movedEnoughToSync = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ > 0.18 * 0.18
     
     const characterState = {
       rotationY: characterRotation.current,
@@ -949,9 +967,9 @@ function GalleryRoom({
     }
     const stateChanged = characterState.isMoving !== lastCharacterState.current.isMoving ||
       characterState.isJumping !== lastCharacterState.current.isJumping ||
-      Math.abs(characterState.rotationY - lastCharacterState.current.rotationY) > 0.04
+      Math.abs(characterState.rotationY - lastCharacterState.current.rotationY) > 0.08
 
-    if ((distance > 0.1 || stateChanged) && onPositionChange) {
+    if ((movedEnoughToSync || stateChanged) && onPositionChange) {
       lastPosition.current = currentPosition
       lastCharacterState.current = characterState
       onPositionChange(currentPosition, characterState)
@@ -964,6 +982,7 @@ function GalleryRoom({
         marbleTexture={marbleTexture}
         marbleHeightTexture={marbleHeightTexture}
         galleryLightTargetRef={galleryLightTargetRef}
+        lowPower={lowPower}
       />
       <GalleryLightSwitch
         switchRef={lightSwitchRef}
@@ -980,16 +999,23 @@ function GalleryRoom({
           position={frame.position}
           rotation={frame.rotation}
         >
-          <PictureLight galleryLightTargetRef={galleryLightTargetRef} />
+          <PictureLight
+            galleryLightTargetRef={galleryLightTargetRef}
+            enabled={!lowPower && artworkIndex % 5 === 0}
+          />
           <mesh position={[0, 0, -0.12]} castShadow>
             <boxGeometry args={[ARTWORK_FRAME_WIDTH, ARTWORK_FRAME_HEIGHT, 0.16]} />
-            <meshStandardMaterial color="#242528" roughness={0.5} metalness={0.14} />
+            {lowPower
+              ? <meshBasicMaterial color="#242528" />
+              : <meshStandardMaterial color="#242528" roughness={0.5} metalness={0.14} />}
           </mesh>
           <mesh position={[0, 0, -0.025]}>
             <planeGeometry args={[ARTWORK_FRAME_WIDTH - 0.26, ARTWORK_FRAME_HEIGHT - 0.26]} />
-            <meshStandardMaterial color="#eee9df" roughness={0.8} />
+            {lowPower
+              ? <meshBasicMaterial color="#eee9df" />
+              : <meshStandardMaterial color="#eee9df" roughness={0.8} />}
           </mesh>
-          <ArtworkSurface texture={artworkTextures[artworkIndex]} galleryLightTargetRef={galleryLightTargetRef} />
+          <ArtworkSurface texture={artworkTextures[artworkIndex]} galleryLightTargetRef={galleryLightTargetRef} lowPower={lowPower} />
           <Text
             position={[0, -ARTWORK_FRAME_HEIGHT / 2 - 0.16, 0.045]}
             fontSize={thirdPerson ? 0.24 : 0.16}
