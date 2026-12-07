@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import VRMAvatar from './VRMAvatar'
 
 const CHARACTER_EYE_HEIGHT = 1.8
+const VISITOR_AVATAR_SCALE = [1.08, 1.14, 1.08]
 
 function truncateChatMessage(message, maxChars = 28) {
   const text = String(message ?? '').trim().replace(/\s+/g, ' ')
@@ -110,13 +111,15 @@ function VisitorCharacter({ player, chatMessage, isLocal = false, visible = true
       visible={visible}
       name={isLocal ? 'local-visitor-character' : `visitor-${player?.id ?? 'unknown'}`}
     >
-      <AvatarErrorBoundary fallback={<CharacterFallback />}>
-        <VRMAvatar
-          avatarType={player?.avatarType}
-          isMoving={Boolean(player?.isMoving)}
-          isJumping={Boolean(player?.isJumping)}
-        />
-      </AvatarErrorBoundary>
+      <group scale={VISITOR_AVATAR_SCALE}>
+        <AvatarErrorBoundary fallback={<CharacterFallback />}>
+          <VRMAvatar
+            avatarType={player?.avatarType}
+            isMoving={Boolean(player?.isMoving)}
+            isJumping={Boolean(player?.isJumping)}
+          />
+        </AvatarErrorBoundary>
+      </group>
 
       <Billboard position={[0, 2.16, 0]} follow>
         <Text
