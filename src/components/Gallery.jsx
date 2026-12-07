@@ -77,6 +77,8 @@ function Gallery({ user, onLogout }) {
   const [thirdPerson, setThirdPerson] = useState(false)
   const galleryLightTargetRef = useRef(1)
   const lightSwitchPromptRef = useRef(null)
+  const pointerLockControlsRef = useRef(null)
+  const artworkWasOpenRef = useRef(false)
   const touchModeRef = useRef(isTouchDevice)
   const [sceneReady, setSceneReady] = useState(false)
   const [nearbyLightSwitch, setNearbyLightSwitch] = useState(false)
@@ -119,10 +121,30 @@ function Gallery({ user, onLogout }) {
   }, [isTouchDevice])
 
   useEffect(() => {
-    if (activeArtworkId && document.pointerLockElement) {
-      document.exitPointerLock?.()
+    if (activeArtworkId) {
+      artworkWasOpenRef.current = true
+      if (document.pointerLockElement) document.exitPointerLock?.()
+      return undefined
     }
-  }, [activeArtworkId])
+
+    if (!artworkWasOpenRef.current || isTouchDevice) return undefined
+    artworkWasOpenRef.current = false
+
+    // Moving away from a frame closes its collection. Ask to relock after the
+    // viewing controls remount; browsers that require a fresh gesture still
+    // retain the canvas click-to-lock fallback provided by PointerLockControls.
+    const lockFrame = window.requestAnimationFrame(() => {
+      if (document.pointerLockElement) return
+      try {
+        const lockRequest = pointerLockControlsRef.current?.lock()
+        lockRequest?.catch?.(() => {})
+      } catch {
+        // The browser can reject automatic pointer locking without a gesture.
+      }
+    })
+
+    return () => window.cancelAnimationFrame(lockFrame)
+  }, [activeArtworkId, isTouchDevice])
 
   useEffect(() => {
     const updateDeviceMode = () => setIsTouchDevice(detectTouchDevice())
@@ -295,7 +317,7 @@ function Gallery({ user, onLogout }) {
         ))}
         
         {!isTouchDevice && !activeArtworkId && (
-          <PointerLockControls selector=".gallery-container canvas" />
+          <PointerLockControls ref={pointerLockControlsRef} selector=".gallery-container canvas" />
         )}
       </Canvas>
 
