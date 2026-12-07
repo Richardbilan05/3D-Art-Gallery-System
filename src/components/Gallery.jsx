@@ -309,10 +309,8 @@ function Gallery({ user, onLogout }) {
           )
         ))}
         
-        {!isTouchDevice && (
-          <PointerLockControls
-            selector={activeArtworkId ? '.pointer-lock-disabled' : '.gallery-container canvas'}
-          />
+        {!isTouchDevice && !activeArtworkId && (
+          <PointerLockControls selector=".gallery-container canvas" />
         )}
       </Canvas>
 

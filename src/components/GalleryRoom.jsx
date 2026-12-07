@@ -12,10 +12,6 @@ import ArtworkFrameExperience from './ArtworkFrameExperience'
 // coordinate system as the meshes prevents the camera from entering walls or
 // exposing the unfinished rooms behind them.
 const PLAYER_RADIUS = 0.45
-const POINTER_LOCK_MOVEMENT_KEYS = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD',
-  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-])
 const GALLERY_COLLIDERS = GALLERY_WALLS
 const ARTWORK_STANDOFF_DISTANCE = 1.05
 const ARTWORK_COLLISION_ZONES = studentFrames.map((frame) => {
@@ -361,9 +357,6 @@ function GalleryRoom({
   const isJumping = useRef(false)
   const jumpVelocity = useRef(0)
   const artworkRefs = useRef(new Map())
-  const activeArtworkIdRef = useRef(activeArtworkId)
-  activeArtworkIdRef.current = activeArtworkId
-  const dismissedArtworkIdRef = useRef(null)
   const lightSwitchRef = useRef(null)
   const nearbyArtworkRef = useRef(null)
   const artworkScanElapsed = useRef(1)
@@ -468,25 +461,12 @@ function GalleryRoom({
     // framing the camera moves independently; using it here would make the
     // target flicker in and out of range and cause a repeated camera bump.
     const interactionOrigin = playerPositionRef.current ?? camera.position
-    const dismissedArtworkId = dismissedArtworkIdRef.current
-    if (dismissedArtworkId) {
-      const dismissedArtwork = artworkRefs.current.get(dismissedArtworkId)
-      if (!dismissedArtwork) {
-        dismissedArtworkIdRef.current = null
-      } else {
-        dismissedArtwork.getWorldPosition(interactionVectors.current.artworkPosition)
-        if (interactionOrigin.distanceTo(interactionVectors.current.artworkPosition) > ARTWORK_INTERACTION_DISTANCE + 0.8) {
-          dismissedArtworkIdRef.current = null
-        }
-      }
-    }
-    const suppressedArtworkId = dismissedArtworkIdRef.current
-    if (activeArtworkId && activeArtworkId !== suppressedArtworkId) {
+    if (activeArtworkId) {
       const currentArtwork = studentFrames.find((artwork) => artwork.id === activeArtworkId)
       if (currentArtwork && isArtworkInteractable(currentArtwork)) return currentArtwork
     }
     const candidates = studentFrames
-      .filter((artwork) => artwork.id !== suppressedArtworkId && isArtworkInteractable(artwork))
+      .filter((artwork) => isArtworkInteractable(artwork))
       .sort((first, second) => {
         const firstGroup = artworkRefs.current.get(first.id)
         const secondGroup = artworkRefs.current.get(second.id)
@@ -522,30 +502,8 @@ function GalleryRoom({
     const handleKeyDown = (event) => {
       if (controlsPausedRef.current) return
       if (typeof HTMLElement !== 'undefined' && event.target instanceof HTMLElement &&
-          event.target.closest('[data-frame-collection-scroll="true"]') &&
-          ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Space'].includes(event.code)) return
+          event.target.closest('[data-frame-collection-scroll="true"]')) return
       if (isEditableTarget(event.target)) return
-
-      // Starting to walk away from an open artwork is a fresh user gesture.
-      // Use that key press to restore mouse look without turning the camera
-      // for the visitor. The pointer-lock control stays mounted so it can
-      // receive the browser's lock event immediately.
-      if (!touchEnabled && activeArtworkIdRef.current && POINTER_LOCK_MOVEMENT_KEYS.has(event.code)) {
-        dismissedArtworkIdRef.current = activeArtworkIdRef.current
-        activeArtworkIdRef.current = null
-        nearbyArtworkRef.current = null
-        framingArtworkRef.current = false
-        artworkFocusActiveRef.current = false
-        artworkViewVectors.current.cachedArtworkId = null
-        onArtworkCandidate?.(null)
-
-        try {
-          const lockRequest = gl.domElement.requestPointerLock?.()
-          lockRequest?.catch?.(() => {})
-        } catch {
-          // The browser's canvas click-to-lock fallback remains available.
-        }
-      }
 
       if (event.code === 'KeyR') {
         if (event.repeat) return
@@ -595,7 +553,7 @@ function GalleryRoom({
       document.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('keyup', handleKeyUp)
     }
-  }, [gl, onArtworkCandidate, onToggleGalleryLights, touchEnabled])
+  }, [onToggleGalleryLights])
 
   useFrame((state, delta) => {
     // Keep the walk/run pace comfortable and give collision resolution a
