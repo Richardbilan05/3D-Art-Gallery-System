@@ -110,6 +110,7 @@ function transitionAction(bundle, nextName) {
 
 function VRMAvatar({
   avatarType = 'male',
+  showLoadingFallback = true,
   isMoving = false,
   isJumping = false,
   isWalking = false,
@@ -160,7 +161,15 @@ function VRMAvatar({
           if (object.isMesh) object.castShadow = true
         })
 
-        const retargetedClips = await loadMixamoAnimationSet(vrm, { talkingAnimationUrl })
+        let retargetedClips = {}
+        try {
+          retargetedClips = await loadMixamoAnimationSet(vrm, { talkingAnimationUrl })
+        } catch (error) {
+          // Keep the custom VRM visible if an animation file is temporarily
+          // unavailable; animation assets should never replace it with a
+          // generic placeholder character.
+          console.warn(`Could not load animations for the ${safeAvatarType} VRM avatar.`, error)
+        }
         if (cancelled) return
 
         const bundle = createActionBundle(vrm, retargetedClips)
@@ -217,7 +226,9 @@ function VRMAvatar({
     }
   })
 
-  if (!avatarBundle) return <LoadingFallback avatarType={safeAvatarType} />
+  if (!avatarBundle) {
+    return showLoadingFallback ? <LoadingFallback avatarType={safeAvatarType} /> : null
+  }
   return <primitive object={avatarBundle.vrm.scene} dispose={null} />
 }
 

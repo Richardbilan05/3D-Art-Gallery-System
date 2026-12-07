@@ -55,6 +55,33 @@ function createFloorGrid(floor) {
 
 const FLOOR_GRIDS = [createFloorGrid(0), createFloorGrid(1)]
 
+function randomPairStart() {
+  const candidates = []
+
+  FLOOR_GRIDS.forEach((grid, floor) => {
+    for (let index = 0; index < grid.length; index += 1) {
+      if (!grid[index]) continue
+      const x = GRID_MIN + index % GRID_SIZE
+      const z = GRID_MIN + Math.floor(index / GRID_SIZE)
+      if (x * x + (z - 5) * (z - 5) < 64) continue
+      candidates.push({ x, y: FLOOR_ROOT_HEIGHTS[floor], z, floor })
+    }
+  })
+
+  for (let index = candidates.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1))
+    ;[candidates[index], candidates[swapIndex]] = [candidates[swapIndex], candidates[index]]
+  }
+
+  for (const center of candidates) {
+    const visitedFrameIds = new Set()
+    const firstVisit = randomAccessibleDestination(center, null, visitedFrameIds)
+    if (firstVisit) return { center, firstVisit, visitedFrameIds }
+  }
+
+  return null
+}
+
 function closestWalkableCell(grid, x, z) {
   const targetX = THREE.MathUtils.clamp(Math.round(x) - GRID_MIN, 0, GRID_SIZE - 1)
   const targetZ = THREE.MathUtils.clamp(Math.round(z) - GRID_MIN, 0, GRID_SIZE - 1)
@@ -224,7 +251,7 @@ function dampAngle(current, target, smoothing, delta) {
 function ClassmatePair() {
   const maleRef = useRef(null)
   const femaleRef = useRef(null)
-  const centerRef = useRef(new THREE.Vector3(2.5, FLOOR_ROOT_HEIGHTS[0], 4))
+  const centerRef = useRef(new THREE.Vector3())
   const tourRef = useRef({
     phase: 'initializing',
     route: null,
@@ -239,10 +266,29 @@ function ClassmatePair() {
   useLayoutEffect(() => {
     if (!maleRef.current || !femaleRef.current) return undefined
 
-    maleRef.current.position.set(centerRef.current.x - FORMATION_SPACING / 2, centerRef.current.y, centerRef.current.z)
-    femaleRef.current.position.set(centerRef.current.x + FORMATION_SPACING / 2, centerRef.current.y, centerRef.current.z)
-    const firstVisit = randomAccessibleDestination({ ...centerRef.current, floor: 0 }, null, tourRef.current.visitedFrameIds)
-    if (firstVisit) {
+    const start = randomPairStart()
+    const center = start?.center ?? { x: 2.5, y: FLOOR_ROOT_HEIGHTS[0], z: 4, floor: 0 }
+    centerRef.current.set(center.x, center.y, center.z)
+    const nextPoint = start?.firstVisit.route[1]
+    const initialDirection = nextPoint
+      ? new THREE.Vector2(nextPoint.x - center.x, nextPoint.z - center.z).normalize()
+      : new THREE.Vector2(Math.sin(Math.random() * Math.PI * 2), Math.cos(Math.random() * Math.PI * 2))
+    const sideX = initialDirection.y
+    const sideZ = -initialDirection.x
+    maleRef.current.position.set(
+      center.x - sideX * FORMATION_SPACING / 2,
+      center.y,
+      center.z - sideZ * FORMATION_SPACING / 2
+    )
+    femaleRef.current.position.set(
+      center.x + sideX * FORMATION_SPACING / 2,
+      center.y,
+      center.z + sideZ * FORMATION_SPACING / 2
+    )
+
+    if (start?.firstVisit) {
+      const { firstVisit, visitedFrameIds } = start
+      tourRef.current.visitedFrameIds = visitedFrameIds
       tourRef.current.route = firstVisit.route
       tourRef.current.routeIndex = 1
       tourRef.current.destination = firstVisit.destination
@@ -372,10 +418,22 @@ function ClassmatePair() {
   return (
     <>
       <group ref={maleRef}>
-        <VRMAvatar avatarType="nfcMale" isMoving={animationMode === 'walk'} isWalking isTalking={animationMode === 'talk'} />
+        <VRMAvatar
+          avatarType="nfcMale"
+          showLoadingFallback={false}
+          isMoving={animationMode === 'walk'}
+          isWalking
+          isTalking={animationMode === 'talk'}
+        />
       </group>
       <group ref={femaleRef}>
-        <VRMAvatar avatarType="nfcFemale" isMoving={animationMode === 'walk'} isWalking isTalking={animationMode === 'talk'} />
+        <VRMAvatar
+          avatarType="nfcFemale"
+          showLoadingFallback={false}
+          isMoving={animationMode === 'walk'}
+          isWalking
+          isTalking={animationMode === 'talk'}
+        />
       </group>
     </>
   )
