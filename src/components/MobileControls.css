@@ -20,6 +20,12 @@
   cursor: grabbing;
 }
 
+/* Let the frame's own touch scroller receive swipes while an artwork is open.
+   Joystick and jump remain active because they have their own pointer handlers. */
+.gallery-container.frame-collection-open .mobile-camera-surface {
+  pointer-events: none;
+}
+
 .mobile-joystick,
 .mobile-jump-button {
   pointer-events: auto;
