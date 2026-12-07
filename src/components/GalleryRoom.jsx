@@ -1061,7 +1061,7 @@ function GalleryRoom({
             {frame.displayLabel.toLocaleUpperCase('en')}
           </Text>
           {activeArtworkId === frame.id && (
-            <ArtworkFrameExperience artwork={frame} thirdPerson={thirdPerson} />
+            <ArtworkFrameExperience artwork={frame} thirdPerson={thirdPerson} mobile={touchEnabled} />
           )}
         </group>
       ))}

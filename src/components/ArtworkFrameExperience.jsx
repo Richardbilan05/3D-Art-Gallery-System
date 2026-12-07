@@ -50,7 +50,7 @@ function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = fa
   )
 }
 
-function ArtworkFrameExperience({ artwork, thirdPerson = false }) {
+function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }) {
   const collection = artwork.collection ?? [artwork]
   const initialIndex = artwork.initialCollectionIndex ?? 0
   const [previewIndex, setPreviewIndex] = useState(initialIndex)
@@ -206,7 +206,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false }) {
       zIndexRange={[16777271, 10000]}
     >
       <div
-        className={`frame-collection-site${manualBrowse ? ' is-manual' : ' is-preview'}${thirdPerson ? ' is-third-person' : ''}`}
+        className={`frame-collection-site${manualBrowse ? ' is-manual' : ' is-preview'}${thirdPerson ? ' is-third-person' : ''}${mobile ? ' is-mobile' : ''}`}
         style={{ width: FRAME_SCREEN_WIDTH, height: FRAME_SCREEN_HEIGHT }}
         onClick={handleFrameClick}
         aria-label={`${artwork.studentName} collection. Nearby preview; click the frame to browse its works.`}

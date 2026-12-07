@@ -317,3 +317,85 @@
 .frame-collection-site.is-third-person .frame-manual-work.is-video-topic .frame-manual-credit { font-size: 15px; }
 .frame-collection-site.is-third-person .frame-manual-work.is-video-topic .frame-manual-medium { font-size: 12px; }
 .frame-collection-site.is-third-person .frame-manual-work.is-video-topic .frame-manual-description { font-size: 17px; }
+
+/* Html artwork panels are rendered in a fixed 856px design space in Three.js.
+   Touch devices see a smaller projected panel, so scale its typography up. */
+.frame-collection-site.is-mobile.is-third-person .frame-art-preview-caption {
+  padding: 30px 28px 20px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-art-preview-caption p,
+.frame-collection-site.is-mobile.is-third-person .frame-art-preview-caption span {
+  font-size: 16px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-art-preview-caption h2 {
+  font-size: 38px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-count {
+  margin-bottom: 9px;
+  font-size: 17px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-details {
+  padding: 22px 28px 24px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-details h2 {
+  font-size: 42px;
+  line-height: 1.12;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-credit {
+  margin-top: 8px;
+  font-size: 21px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-medium {
+  margin-top: 10px;
+  padding-top: 8px;
+  font-size: 17px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-description {
+  margin-top: 12px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-reading-topic .frame-manual-details {
+  padding: 28px 34px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-reading-topic .frame-manual-details h2 {
+  font-size: 44px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-reading-topic .frame-manual-credit {
+  font-size: 22px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-reading-topic .frame-manual-medium {
+  font-size: 18px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-reading-topic .frame-manual-description {
+  max-width: 100%;
+  margin-top: 16px;
+  font-size: 23px;
+  line-height: 1.42;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-video-topic {
+  grid-template-rows: minmax(0, 0.88fr) minmax(0, 1.12fr);
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-video-topic .frame-manual-media {
+  padding: 10px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-video-topic .frame-manual-video {
+  border-width: 6px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-video-topic .frame-manual-details {
+  padding: 18px 26px 22px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-video-topic .frame-manual-details h2 {
+  font-size: 36px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-video-topic .frame-manual-credit {
+  font-size: 19px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-video-topic .frame-manual-medium {
+  font-size: 16px;
+}
+.frame-collection-site.is-mobile.is-third-person .frame-manual-work.is-video-topic .frame-manual-description {
+  margin-top: 9px;
+  font-size: 19px;
+  line-height: 1.36;
+}
