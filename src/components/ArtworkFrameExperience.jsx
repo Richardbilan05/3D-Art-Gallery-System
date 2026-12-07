@@ -256,7 +256,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       distanceFactor={2}
       pointerEvents="auto"
       wrapperClass="frame-art-html-wrapper"
-      zIndexRange={[16777271, 10000]}
+      zIndexRange={[39, 0]}
     >
       <div
         className={`frame-collection-site${manualBrowse ? ' is-manual' : ' is-preview'}${thirdPerson ? ' is-third-person' : ''}${mobile ? ' is-mobile' : ''}`}
