@@ -114,15 +114,9 @@ function VRMAvatar({
   isJumping = false,
   isWalking = false,
   isTalking = false,
-  showLoadingFallback = true,
-  showErrorFallback = true,
-  onReady,
 }) {
   const [avatarBundle, setAvatarBundle] = useState(null)
-  const [loadFailed, setLoadFailed] = useState(false)
   const bundleRef = useRef(null)
-  const revealGroupRef = useRef(null)
-  const revealProgressRef = useRef(0)
   const safeAvatarType = AVATAR_URLS[avatarType] ? avatarType : 'male'
   const talkingAnimationUrl = TALKING_ANIMATION_URLS[safeAvatarType]
 
@@ -132,7 +126,6 @@ function VRMAvatar({
     let createdBundle = null
 
     setAvatarBundle(null)
-    setLoadFailed(false)
 
     const load = async () => {
       try {
@@ -174,21 +167,11 @@ function VRMAvatar({
         createdBundle = bundle
         bundleRef.current = bundle
         setAvatarBundle(bundle)
-        onReady?.()
       } catch (error) {
+        console.error(`Could not load the ${safeAvatarType} VRM avatar.`, error)
         if (loadedVrm) {
-          if (!cancelled) {
-            console.warn(`Could not load all animations for ${safeAvatarType}; showing the VRM without them.`, error)
-            const bundle = createActionBundle(loadedVrm, {})
-            createdBundle = bundle
-            bundleRef.current = bundle
-            setAvatarBundle(bundle)
-            onReady?.()
-          }
-        } else if (!cancelled) {
-          console.error(`Could not load the ${safeAvatarType} VRM avatar.`, error)
-          setLoadFailed(true)
-          onReady?.()
+          VRMUtils.deepDispose(loadedVrm.scene)
+          loadedVrm = null
         }
       }
     }
@@ -206,7 +189,7 @@ function VRMAvatar({
         loadedVrm = null
       }
     }
-  }, [onReady, safeAvatarType, talkingAnimationUrl])
+  }, [safeAvatarType, talkingAnimationUrl])
 
   useEffect(() => {
     if (!avatarBundle) return
@@ -232,26 +215,10 @@ function VRMAvatar({
       bundle.mixer.stopAllAction()
       bundleRef.current = null
     }
-
-    if (revealGroupRef.current && revealProgressRef.current < 1) {
-      revealProgressRef.current = Math.min(1, revealProgressRef.current + delta / 0.28)
-      const easedProgress = 1 - (1 - revealProgressRef.current) ** 3
-      revealGroupRef.current.scale.setScalar(0.94 + easedProgress * 0.06)
-    }
   })
 
-  if (!avatarBundle) {
-    if (showLoadingFallback || (loadFailed && showErrorFallback)) {
-      return <LoadingFallback avatarType={safeAvatarType} />
-    }
-    return null
-  }
-
-  return (
-    <group ref={revealGroupRef} scale={0.94}>
-      <primitive object={avatarBundle.vrm.scene} dispose={null} />
-    </group>
-  )
+  if (!avatarBundle) return <LoadingFallback avatarType={safeAvatarType} />
+  return <primitive object={avatarBundle.vrm.scene} dispose={null} />
 }
 
 export default VRMAvatar

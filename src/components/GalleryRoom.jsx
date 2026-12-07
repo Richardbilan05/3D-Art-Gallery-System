@@ -91,12 +91,10 @@ const ARTWORK_IMAGE_HEIGHT = 3.28
 const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.25
 
 function PictureLight({ galleryLightTargetRef }) {
-  const { camera } = useThree()
   const lightRef = useRef(null)
   const targetRef = useRef(null)
   const materialRef = useRef(null)
   const levelRef = useRef(1)
-  const lightWorldPosition = useRef(new THREE.Vector3())
 
   useLayoutEffect(() => {
     if (!lightRef.current || !targetRef.current) return undefined
@@ -104,15 +102,6 @@ function PictureLight({ galleryLightTargetRef }) {
   }, [])
 
   useFrame((_, delta) => {
-    const light = lightRef.current
-    if (light) {
-      light.getWorldPosition(lightWorldPosition.current)
-      const nearby = camera.position.distanceToSquared(lightWorldPosition.current) < 18 * 18
-      if (light.visible !== nearby) light.visible = nearby
-    }
-
-    const target = galleryLightTargetRef.current
-    if (Math.abs(levelRef.current - target) < 0.001) return
     levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 4, delta)
     const level = levelRef.current
     if (materialRef.current) materialRef.current.emissiveIntensity = 2.1 - 1.15 * level
@@ -145,7 +134,6 @@ function PictureLight({ galleryLightTargetRef }) {
       <object3D ref={targetRef} position={[0, -0.1, 0.05]} />
       <spotLight
         ref={lightRef}
-        visible={false}
         position={[0, PICTURE_LIGHT_HEIGHT, 0.42]}
         color="#fff0d2"
         intensity={3.6}
@@ -224,7 +212,6 @@ function ArtworkSurface({ texture, galleryLightTargetRef }) {
   const levelRef = useRef(1)
 
   useFrame((_, delta) => {
-    if (Math.abs(levelRef.current - galleryLightTargetRef.current) < 0.001) return
     levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 4, delta)
     if (materialRef.current) materialRef.current.emissiveIntensity = 0.32 - 0.26 * levelRef.current
   })
@@ -556,7 +543,7 @@ function GalleryRoom({
   useFrame((state, delta) => {
     // Keep the walk/run pace comfortable and give collision resolution a
     // smaller per-frame step, especially when the visitor is near a wall.
-    const speed = 4
+    const speed = 3.3
     if (!playerPositionRef.current) {
       playerPositionRef.current = camera.position.clone()
     }
