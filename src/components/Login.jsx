@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { resolveArtworkAssetUrl } from '../utils/artworkAssetUrl'
 import './Login.css'
 
 function AvatarOption({ avatarSrc, selected, index, label, onSelect }) {
@@ -44,7 +45,9 @@ function Login({ onLogin }) {
     <div className="login-container">
       <header className="login-masthead">
         <a className="gallery-wordmark" href="#welcome" aria-label="Virtual Art Gallery home">
-          <span className="wordmark-seal" aria-hidden="true">V</span>
+          <span className="wordmark-seal">
+            <img src={resolveArtworkAssetUrl('/images/artworks/2B%20Logo.png')} alt="2B Broadcasting logo" />
+          </span>
           <span className="wordmark-copy"><strong>VIRTUAL</strong><small>ART GALLERY</small></span>
         </a>
         <div className="masthead-note"><span className="masthead-dot" /> STUDENT EXHIBITION <span className="masthead-divider">/</span> 2026</div>

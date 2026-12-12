@@ -1,14 +1,34 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Html } from '@react-three/drei'
 import './ArtworkFrameExperience.css'
 
 const FRAME_SCREEN_WIDTH = 856
 const FRAME_SCREEN_HEIGHT = 656
 const PREVIEW_INTERVAL_MS = 4200
-const IMAGE_TOPIC_DURATION_MS = 5000
+const COVER_BIO_CHARACTER_LIMIT = 300
+const WHEEL_GESTURE_IDLE_MS = 260
 
-function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = false, controls = true, className = 'frame-manual-video' }) {
-  if (work.mediaType === 'pdf') return null
+function canShowCoverBio(work, artistProfile) {
+  return Boolean(
+    work?.coverBio &&
+    work.coverBio.length <= COVER_BIO_CHARACTER_LIMIT &&
+    work.coverBio !== artistProfile?.description
+  )
+}
+
+function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video' }) {
+  if (work.isReadingArtwork) return null
+
+  if (work.mediaType === 'pdf' && work.mediaUrl) {
+    return (
+      <iframe
+        className={className === 'frame-manual-video' ? 'frame-manual-pdf' : className}
+        src={`${work.mediaUrl}#toolbar=0&navpanes=0&view=FitH`}
+        title={`${work.title} by ${work.artist || studentName}`}
+        loading="lazy"
+      />
+    )
+  }
 
   if (work.mediaType === 'video' && work.mediaUrl) {
     return (
@@ -33,7 +53,10 @@ function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = fa
           })
         }}
       >
-        <source src={work.mediaUrl} type="video/mp4" />
+        <source
+          src={work.mediaUrl}
+          type={work.mediaUrl.toLowerCase().split(/[?#]/)[0].endsWith('.mov') ? 'video/quicktime' : 'video/mp4'}
+        />
         Your browser does not support embedded video.
       </video>
     )
@@ -41,55 +64,184 @@ function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = fa
 
   return (
     <img
-      className="frame-manual-image"
+      className={className === 'frame-manual-video' ? 'frame-manual-image' : className}
       src={work.image}
+      style={work.isAutoPaginatedPage ? { top: `${work.autoPageImageTop}px` } : undefined}
       alt={`${work.title} by ${work.artist || studentName}`}
-      loading="lazy"
+      loading={loading}
       draggable="false"
     />
   )
 }
 
 function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }) {
-  const collection = artwork.collection ?? [artwork]
+  const collection = useMemo(() => artwork.collection ?? [artwork], [artwork.collection, artwork])
+  const displayCollection = useMemo(
+    () => {
+      let pages = collection
+      if (artwork.artistProfile) {
+        const coverIndex = collection.findIndex((work) => work.isCollectionCover)
+        const thankYouIndex = collection.findIndex((work) => work.isThankYou)
+        if (coverIndex >= 0) {
+          pages = [
+            ...collection.slice(0, coverIndex + 1),
+            artwork.artistProfile,
+            ...collection.slice(coverIndex + 1),
+          ]
+        } else if (thankYouIndex < 0) {
+          pages = [artwork.artistProfile, ...collection]
+        } else {
+          pages = [
+            ...collection.slice(0, thankYouIndex),
+            artwork.artistProfile,
+            ...collection.slice(thankYouIndex),
+          ]
+        }
+      }
+      pages = pages.flatMap((work) => {
+        if (!work.coverBio) return [work]
+
+        const profileAlreadyHasBio = artwork.artistProfile?.description === work.coverBio
+        if (profileAlreadyHasBio) {
+          const cover = { ...work }
+          delete cover.coverBio
+          return [cover]
+        }
+
+        if (work.coverBio.length <= COVER_BIO_CHARACTER_LIMIT) return [work]
+
+        const { coverBio, ...cover } = work
+        return [
+          cover,
+          {
+            id: `${work.id}-artist-description`,
+            title: 'Meet the artist',
+            artist: work.artist,
+            year: work.year,
+            mediaType: 'description',
+            isArtistProfile: true,
+            isDescriptionPage: true,
+            description: coverBio,
+          },
+        ]
+      })
+      return pages
+    },
+    [artwork.artistProfile, collection],
+  )
+  const previewCollection = useMemo(
+    () => collection
+      .filter((work) => !work.isThankYou && !work.isArtistProfile && !work.isDescriptionPage && !work.isPreviewHidden)
+      .map((work) => canShowCoverBio(work, artwork.artistProfile) ? work : { ...work, coverBio: undefined }),
+    [artwork.artistProfile, collection],
+  )
   const initialIndex = artwork.initialCollectionIndex ?? 0
   const [previewIndex, setPreviewIndex] = useState(initialIndex)
   const [previousPreviewIndex, setPreviousPreviewIndex] = useState(null)
   const [manualBrowse, setManualBrowse] = useState(false)
   const [activeWorkIndex, setActiveWorkIndex] = useState(0)
+  const [imageDimensions, setImageDimensions] = useState({})
   const scrollRef = useRef(null)
   const videoRefs = useRef(new Map())
   const activeWorkIndexRef = useRef(null)
-  const manuallyScrolledWorksRef = useRef(new Set())
-  const touchStartYRef = useRef(null)
-  const imageAdvanceTimerRef = useRef(null)
+  const currentPageIndexRef = useRef(0)
+  const wheelGestureLockedRef = useRef(false)
+  const wheelUnlockTimerRef = useRef(null)
 
-  // The frame cycles through its small covers while it is being viewed nearby.
+  // Tall source images are rendered as consecutive frame-sized viewports.
+  // Every viewport uses the same original image, shifted vertically; no image
+  // files are cropped or regenerated. Descriptions stay on their own page.
+  const paginatedCollection = useMemo(() => displayCollection.flatMap((work, index) => {
+    const dimensions = imageDimensions[work.image]
+    const isLongImage = Boolean(
+      !work.isCollectionCover && !work.isThankYou &&
+      (work.mediaType || 'image') === 'image' && work.image &&
+      dimensions?.width && dimensions?.height &&
+      dimensions.height / dimensions.width * FRAME_SCREEN_WIDTH > FRAME_SCREEN_HEIGHT + 1
+    )
+    if (!isLongImage) return [work]
+
+    const artworkPage = work.isFullFrameArtwork ? work : { ...work, isFullFrameArtwork: true }
+    const followingPage = displayCollection[index + 1]
+    const descriptionAlreadyHasPage = followingPage?.isDescriptionPage
+    const renderedHeight = dimensions.height / dimensions.width * FRAME_SCREEN_WIDTH
+    const totalPages = Math.ceil(renderedHeight / FRAME_SCREEN_HEIGHT)
+    const artworkPages = Array.from({ length: totalPages }, (_, pageIndex) => ({
+      ...artworkPage,
+      id: `${work.id}-auto-page-${pageIndex + 1}`,
+      originalWorkId: work.id,
+      isAutoPaginatedPage: true,
+      autoPageIndex: pageIndex,
+      autoPageCount: totalPages,
+      autoPageImageTop: -(pageIndex * FRAME_SCREEN_HEIGHT),
+    }))
+    if (!work.description || descriptionAlreadyHasPage) return artworkPages
+
+    return [
+      ...artworkPages,
+      {
+        id: `${work.id}-description-page`,
+        title: work.title,
+        artist: work.artist,
+        year: work.year,
+        medium: work.medium,
+        category: work.category,
+        mediaType: 'description',
+        isDescriptionPage: true,
+        description: work.description,
+      },
+    ]
+  }), [displayCollection, imageDimensions])
+
+  // Show the artist portrait first, then cycle through the actual artwork previews.
   // Selecting the frame freezes that preview and reveals the full collection.
   useEffect(() => {
     setPreviewIndex(initialIndex)
     setPreviousPreviewIndex(null)
+    setManualBrowse(false)
+    setActiveWorkIndex(0)
+    activeWorkIndexRef.current = 0
+    currentPageIndexRef.current = 0
+    wheelGestureLockedRef.current = false
+    if (wheelUnlockTimerRef.current) window.clearTimeout(wheelUnlockTimerRef.current)
   }, [artwork.id, initialIndex])
 
   useEffect(() => {
-    if (manualBrowse || collection.length < 2 || collection[previewIndex]?.mediaType === 'video') return undefined
+    if (!manualBrowse) return undefined
+
+    let cancelled = false
+    const imageUrls = [...new Set(displayCollection
+      .filter((work) => (work.mediaType || 'image') === 'image' && work.image)
+      .map((work) => work.image))]
+
+    imageUrls.forEach((src) => {
+      const image = new window.Image()
+      image.onload = () => {
+        if (cancelled) return
+        setImageDimensions((current) => current[src]
+          ? current
+          : { ...current, [src]: { width: image.naturalWidth, height: image.naturalHeight } })
+      }
+      image.src = src
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [displayCollection, manualBrowse])
+
+  useEffect(() => {
+    if (manualBrowse || previewCollection.length < 2 || previewCollection[previewIndex]?.mediaType === 'video') return undefined
     const timer = window.setTimeout(() => {
       setPreviousPreviewIndex(previewIndex)
-      setPreviewIndex((previewIndex + 1) % collection.length)
-    }, PREVIEW_INTERVAL_MS)
+      setPreviewIndex((previewIndex + 1) % previewCollection.length)
+    }, previewCollection[previewIndex]?.isCollectionCover ? 10000 : PREVIEW_INTERVAL_MS)
     return () => window.clearTimeout(timer)
-  }, [collection, manualBrowse, previewIndex])
+  }, [previewCollection, manualBrowse, previewIndex])
 
   const advancePreview = () => {
     setPreviousPreviewIndex(previewIndex)
-    setPreviewIndex((current) => (current + 1) % collection.length)
-  }
-
-  const scrollToWork = (index) => {
-    const scrollSurface = scrollRef.current
-    const target = scrollSurface?.querySelector(`[data-work-index="${index}"]`)
-    if (!scrollSurface || !target) return
-    scrollSurface.scrollTo({ top: target.offsetTop, behavior: 'smooth' })
+    setPreviewIndex((current) => (current + 1) % previewCollection.length)
   }
 
   useEffect(() => {
@@ -99,8 +251,6 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       const scrollSurface = scrollRef.current
       if (!scrollSurface) return
 
-      const currentWork = scrollSurface.querySelector('[data-work-index="0"]')
-      if (currentWork) scrollSurface.scrollTop = currentWork.offsetTop
       scrollSurface.focus({ preventScroll: true })
 
       observer = new IntersectionObserver((entries) => {
@@ -112,10 +262,10 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
         const index = Number(mostVisible.target.dataset.workIndex)
         if (activeWorkIndexRef.current === index) return
         activeWorkIndexRef.current = index
+        currentPageIndexRef.current = index
         setActiveWorkIndex(index)
-        window.clearTimeout(imageAdvanceTimerRef.current)
 
-        const activeWork = collection[index]
+        const activeWork = paginatedCollection[index]
         for (const [workId, video] of videoRefs.current) {
           if (workId !== activeWork?.id) video.pause()
         }
@@ -134,10 +284,6 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
               video.muted = false
             })
           }
-        } else if (activeWork?.mediaType !== 'pdf' && !manuallyScrolledWorksRef.current.has(index)) {
-          imageAdvanceTimerRef.current = window.setTimeout(() => {
-            scrollToWork(index + 1)
-          }, IMAGE_TOPIC_DURATION_MS)
         }
       }, { root: scrollSurface, threshold: [0.62, 0.8] })
 
@@ -147,13 +293,12 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     return () => {
       cancelAnimationFrame(setupFrame)
       observer?.disconnect()
-      window.clearTimeout(imageAdvanceTimerRef.current)
       for (const video of videoRefs.current.values()) video.pause()
     }
-  }, [collection, manualBrowse])
+  }, [paginatedCollection, manualBrowse])
 
   useEffect(() => {
-    if (!mobile || !manualBrowse || window.innerWidth > 600) return undefined
+    if (!manualBrowse) return undefined
 
     const scrollSurface = scrollRef.current
     if (!scrollSurface) return undefined
@@ -163,29 +308,28 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         scrollSurface.querySelectorAll('.frame-manual-details').forEach((panel) => {
-          const minScale = 0.6
-          panel.style.setProperty('--mobile-fit-scale', '1')
-          if (panel.scrollHeight <= panel.clientHeight + 1) {
-            panel.classList.remove('is-text-overflowing')
-            return
-          }
+          const content = panel.querySelector('.frame-manual-details-content')
+          if (!content) return
 
-          panel.style.setProperty('--mobile-fit-scale', String(minScale))
-          if (panel.scrollHeight > panel.clientHeight + 1) {
-            panel.classList.add('is-text-overflowing')
-            return
-          }
+          content.style.width = '100%'
+          content.style.transform = 'scale(1)'
+          const panelStyle = window.getComputedStyle(panel)
+          const verticalPadding = Number.parseFloat(panelStyle.paddingTop) + Number.parseFloat(panelStyle.paddingBottom)
+          const availableHeight = Math.max(1, panel.clientHeight - verticalPadding)
+          if (content.offsetHeight <= availableHeight + 1) return
 
-          let fits = minScale
+          let fits = 0.08
           let tooLarge = 1
-          for (let attempt = 0; attempt < 10; attempt += 1) {
+          for (let attempt = 0; attempt < 14; attempt += 1) {
             const scale = (fits + tooLarge) / 2
-            panel.style.setProperty('--mobile-fit-scale', String(scale))
-            if (panel.scrollHeight <= panel.clientHeight + 1) fits = scale
+            content.style.width = `${100 / scale}%`
+            content.style.transform = `scale(${scale})`
+            if (content.offsetHeight * scale <= availableHeight + 1) fits = scale
             else tooLarge = scale
           }
-          panel.style.setProperty('--mobile-fit-scale', String(fits))
-          panel.classList.remove('is-text-overflowing')
+
+          content.style.width = `${100 / fits}%`
+          content.style.transform = `scale(${fits})`
         })
       })
     }
@@ -202,58 +346,103 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       resizeObserver?.disconnect()
       window.removeEventListener('resize', fitTextPanels)
     }
-  }, [collection, manualBrowse, mobile])
+  }, [paginatedCollection, manualBrowse])
 
   const handleFrameClick = (event) => {
     event.stopPropagation()
     if (!manualBrowse) setManualBrowse(true)
   }
 
-  const recordManualScroll = (direction) => {
+  const recordManualScroll = () => {
     for (const video of videoRefs.current.values()) video.pause()
-    const index = activeWorkIndexRef.current
-    if (index !== null) {
-      manuallyScrolledWorksRef.current.add(index)
-      const destination = index + direction
-      if (destination >= 0 && destination < collection.length) {
-        manuallyScrolledWorksRef.current.add(destination)
+  }
+
+  useEffect(() => {
+    if (!manualBrowse) return undefined
+
+    const collectionViewport = scrollRef.current
+    if (!collectionViewport) return undefined
+
+    const handlePageWheel = (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (Math.abs(event.deltaY) < 1) return
+
+      if (wheelUnlockTimerRef.current) window.clearTimeout(wheelUnlockTimerRef.current)
+      if (wheelGestureLockedRef.current) {
+        wheelUnlockTimerRef.current = window.setTimeout(() => {
+          wheelGestureLockedRef.current = false
+        }, WHEEL_GESTURE_IDLE_MS)
+        return
+      }
+
+      wheelGestureLockedRef.current = true
+      wheelUnlockTimerRef.current = window.setTimeout(() => {
+        wheelGestureLockedRef.current = false
+      }, WHEEL_GESTURE_IDLE_MS)
+
+      const currentArticle = event.target?.closest?.('.frame-manual-work')
+      const currentIndex = currentArticle
+        ? Number(currentArticle.dataset.workIndex)
+        : currentPageIndexRef.current
+      const direction = Math.sign(event.deltaY)
+      const nextIndex = Math.max(0, Math.min(paginatedCollection.length - 1, currentIndex + direction))
+      if (nextIndex === currentIndex) return
+
+      currentPageIndexRef.current = nextIndex
+      setActiveWorkIndex(nextIndex)
+      for (const video of videoRefs.current.values()) video.pause()
+
+      const nextArticle = collectionViewport.querySelector(`[data-work-index="${nextIndex}"]`)
+      if (nextArticle) {
+        collectionViewport.scrollTo({ top: nextArticle.offsetTop, behavior: 'smooth' })
       }
     }
-    window.clearTimeout(imageAdvanceTimerRef.current)
-  }
 
-  const handleManualWheel = (event) => {
-    if (Math.abs(event.deltaY) < 1) return
-    recordManualScroll(event.deltaY > 0 ? 1 : -1)
-  }
+    collectionViewport.addEventListener('wheel', handlePageWheel, { passive: false })
+
+    return () => {
+      collectionViewport.removeEventListener('wheel', handlePageWheel)
+      if (wheelUnlockTimerRef.current) window.clearTimeout(wheelUnlockTimerRef.current)
+      wheelUnlockTimerRef.current = null
+      wheelGestureLockedRef.current = false
+    }
+  }, [manualBrowse, paginatedCollection])
 
   const handleManualKey = (event) => {
-    if (['ArrowDown', 'PageDown', 'Space'].includes(event.code)) recordManualScroll(1)
-    if (['ArrowUp', 'PageUp'].includes(event.code)) recordManualScroll(-1)
+    if (['ArrowDown', 'PageDown', 'Space', 'ArrowUp', 'PageUp'].includes(event.code)) recordManualScroll()
   }
 
-  const handleManualTouchStart = (event) => {
-    touchStartYRef.current = event.touches[0]?.clientY ?? null
+  const stopGalleryTouchHandling = (event) => {
+    // Let the scroll container handle the swipe in either direction, and keep
+    // the same gesture from being interpreted as a gallery camera gesture.
+    event.stopPropagation()
   }
 
-  const handleManualTouchMove = (event) => {
-    const nextY = event.touches[0]?.clientY
-    if (touchStartYRef.current === null || nextY === undefined) return
-    const delta = touchStartYRef.current - nextY
-    if (Math.abs(delta) > 8) {
-      recordManualScroll(delta > 0 ? 1 : -1)
-      touchStartYRef.current = nextY
-    }
-  }
+  if (collection.length === 0) return null
 
-  const previewWork = collection[previewIndex] ?? collection[0]
+  const previewWork = previewCollection[previewIndex] ?? previewCollection[0] ?? collection[0]
+  const numberedWorks = collection.filter((work) => (
+    !work.isCollectionCover && !work.isThankYou && !work.isArtistProfile && !work.isDescriptionPage
+  ))
+  const getPageLabel = (work) => {
+    if (work.isCollectionCover) return 'Collection cover'
+    if (work.isArtistProfile) return 'Artist profile'
+    if (work.isDescriptionPage) return 'Artwork description'
+    if (work.isThankYou) return 'With gratitude'
+    const workNumber = numberedWorks.findIndex((item) => item.id === (work.originalWorkId || work.id)) + 1
+    const baseLabel = `${String(workNumber).padStart(2, '0')} / ${String(numberedWorks.length).padStart(2, '0')}`
+    return work.isAutoPaginatedPage
+      ? `${baseLabel} · PAGE ${work.autoPageIndex + 1} / ${work.autoPageCount}`
+      : baseLabel
+  }
 
   return (
     <Html
       transform
       occlude="blending"
       position={[0, 0.035, 0.028]}
-      distanceFactor={2}
+      distanceFactor={2.5}
       pointerEvents="auto"
       wrapperClass="frame-art-html-wrapper"
       zIndexRange={[39, 0]}
@@ -265,11 +454,15 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
         aria-label={`${artwork.studentName} collection. Nearby preview; click the frame to browse its works.`}
       >
         {!manualBrowse ? (
-          <div className="frame-art-preview">
+        <div
+          className={`frame-art-preview${previewWork.isCollectionCover ? ' is-artist-cover' : ''}`}
+          style={previewWork.isCollectionCover ? { '--frame-cover-image': `url("${previewWork.image}")` } : undefined}
+        >
             {previousPreviewIndex !== null && previousPreviewIndex !== previewIndex && (
               <img
                 className="frame-art-preview-image is-previous"
-                src={collection[previousPreviewIndex]?.thumbnail || collection[previousPreviewIndex]?.image}
+                style={previewCollection[previousPreviewIndex]?.isCollectionCover ? { objectFit: 'contain' } : undefined}
+                src={previewCollection[previousPreviewIndex]?.thumbnail || previewCollection[previousPreviewIndex]?.image}
                 alt=""
                 aria-hidden="true"
                 draggable="false"
@@ -286,13 +479,16 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                 onVideoEnded={advancePreview}
               />
             ) : (
-              <img
-                className="frame-art-preview-image is-current"
+              <ArtworkMedia
                 key={previewWork.id}
-                src={previewWork.thumbnail || previewWork.image}
-                alt={`${previewWork.title} by ${previewWork.artist || artwork.studentName}`}
-                draggable="false"
+                work={previewWork}
+                studentName={artwork.studentName}
+                className="frame-art-preview-image is-current"
+                controls={false}
               />
+            )}
+            {canShowCoverBio(previewWork, artwork.artistProfile) && (
+              <div className="frame-art-preview-cover-bio">{previewWork.coverBio}</div>
             )}
             <div className="frame-art-preview-caption">
               <p>{previewWork.artist || artwork.studentName}</p>
@@ -306,47 +502,65 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
             ref={scrollRef}
             tabIndex={0}
             data-frame-collection-scroll="true"
-            onWheel={handleManualWheel}
-            onTouchStart={handleManualTouchStart}
-            onTouchMove={handleManualTouchMove}
+            onTouchStart={stopGalleryTouchHandling}
+            onTouchMove={stopGalleryTouchHandling}
+            onTouchEnd={stopGalleryTouchHandling}
             onKeyDown={handleManualKey}
           >
-            {collection.map((work, index) => (
+            {paginatedCollection.map((work, index) => {
+              return (
               <article
-                className={`frame-manual-work${work.mediaType === 'pdf' ? ' is-reading-topic' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}`}
+                className={`frame-manual-work${work.sequenceId ? ' is-sequence-page' : ''}${work.isAutoPaginatedPage ? ' is-auto-paginated-page' : ''}${work.isReadingArtwork ? ' is-reading-topic' : ''}${work.id === 'student-06-janica-01' ? ' is-own-language-poem' : ''}${work.id === 'student-08-airine-05' ? ' is-airine-poem' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}${work.isArtistProfile ? ' is-artist-profile' : ''}${work.isCollectionCover ? ' is-collection-cover' : ''}${work.isFullFrameArtwork ? ' is-full-frame-artwork' : ''}${work.isDescriptionPage ? ' is-description-page' : ''}${work.isThankYou ? ' is-thank-you' : ''}`}
                 data-work-index={index}
+                style={{
+                  ...(work.isCollectionCover ? { '--frame-cover-image': `url("${work.image}")` } : {}),
+                }}
                 key={work.id ?? `${artwork.studentId}-${index}`}
               >
-                <div className="frame-manual-media">
-                  <ArtworkMedia
-                    work={work}
-                    studentName={artwork.studentName}
-                    autoPlay={work.mediaType === 'video' && activeWorkIndex === index}
-                    videoRef={(node) => {
-                      if (node) videoRefs.current.set(work.id, node)
-                      else videoRefs.current.delete(work.id)
-                    }}
-                    onVideoEnded={() => scrollToWork(index + 1)}
-                  />
-                </div>
+                {!work.isArtistProfile && !work.isDescriptionPage && (
+                  <div className="frame-manual-media">
+                    <ArtworkMedia
+                      work={work}
+                      studentName={artwork.studentName}
+                      loading={work.sequenceId ? 'eager' : 'lazy'}
+                      autoPlay={work.mediaType === 'video' && activeWorkIndex === index}
+                      videoRef={(node) => {
+                        if (node) videoRefs.current.set(work.id, node)
+                        else videoRefs.current.delete(work.id)
+                      }}
+                    />
+                  </div>
+                )}
+                {canShowCoverBio(work, artwork.artistProfile) && (
+                  <p className="frame-manual-cover-bio">{work.coverBio}</p>
+                )}
+                {!work.isFullFrameArtwork && (
                 <div className="frame-manual-details">
-                  <p className="frame-manual-count">
-                    {String(index + 1).padStart(2, '0')} / {String(collection.length).padStart(2, '0')}
-                    <span aria-hidden="true"> · </span>
-                    {artwork.floor === 'upper' ? 'Level 02' : 'Level 01'}
-                  </p>
-                  <h2>{work.title}</h2>
-                  <p className="frame-manual-credit">
-                    {(work.artist || artwork.studentName).toLocaleUpperCase('en')}
-                    {work.year ? ` · ${work.year}` : ''}
-                  </p>
-                  {(work.medium || work.category) && (
-                    <p className="frame-manual-medium">{[work.medium, work.category].filter(Boolean).join(' · ')}</p>
-                  )}
-                  {work.description && <p className="frame-manual-description">{work.description}</p>}
+                  <div className="frame-manual-details-content">
+                    <p className="frame-manual-count">
+                      {getPageLabel(work)}
+                      <span aria-hidden="true"> · </span>
+                      {artwork.floor === 'upper' ? 'Level 02' : 'Level 01'}
+                    </p>
+                    <h2>{work.title}</h2>
+                    <p className="frame-manual-credit">
+                      {(work.artist || artwork.studentName).toLocaleUpperCase('en')}
+                      {work.year ? ` · ${work.year}` : ''}
+                    </p>
+                    {(work.medium || work.category) && (
+                      <p className="frame-manual-medium">{[work.medium, work.category].filter(Boolean).join(' · ')}</p>
+                    )}
+                    {work.description && (
+                      <p className={`frame-manual-description${work.description.length > 600 ? ' is-long-description' : ''}`}>
+                        {work.description}
+                      </p>
+                    )}
+                  </div>
                 </div>
+                )}
               </article>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>

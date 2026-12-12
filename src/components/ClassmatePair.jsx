@@ -460,9 +460,8 @@ function ClassmatePair() {
         <VRMAvatar
           avatarType="nfcMale"
           showLoadingFallback={false}
-          skipWhenDistant
           isMoving={animationMode === 'walk'}
-          isWalking
+          isWalking={animationMode === 'walk'}
           isTalking={animationMode === 'talk'}
         />
       </group>
@@ -470,9 +469,8 @@ function ClassmatePair() {
         <VRMAvatar
           avatarType="nfcFemale"
           showLoadingFallback={false}
-          skipWhenDistant
           isMoving={animationMode === 'walk'}
-          isWalking
+          isWalking={animationMode === 'walk'}
           isTalking={animationMode === 'talk'}
         />
       </group>

@@ -1,6 +1,28 @@
-import { useState } from 'react'
+import { Component, lazy, Suspense, useState } from 'react'
 import Login from './components/Login'
-import Gallery from './components/Gallery'
+
+const Gallery = lazy(() => import('./components/Gallery'))
+
+class GalleryLoadBoundary extends Component {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <main className="app-load-message" role="alert">
+          <h1>The gallery could not be opened.</h1>
+          <p>Refresh the page and try again.</p>
+        </main>
+      )
+    }
+
+    return this.props.children
+  }
+}
 
 function App() {
   const [user, setUser] = useState(null)
@@ -11,7 +33,13 @@ function App() {
 
   return (
     <div>
-      {user ? <Gallery user={user} onLogout={() => setUser(null)} /> : <Login onLogin={handleLogin} />}
+      {user ? (
+        <GalleryLoadBoundary>
+          <Suspense fallback={<main className="app-load-message">Opening the gallery…</main>}>
+            <Gallery user={user} onLogout={() => setUser(null)} />
+          </Suspense>
+        </GalleryLoadBoundary>
+      ) : <Login onLogin={handleLogin} />}
     </div>
   )
 }

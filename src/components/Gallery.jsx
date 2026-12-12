@@ -62,6 +62,7 @@ const GalleryLighting = memo(function GalleryLighting({ targetRef, lowPower = fa
 // The Render test serves the frontend and Socket.IO from one origin. In local
 // development, Vite proxies this same-origin path to the separate Node server.
 const socket = io(import.meta.env.VITE_SOCKET_URL || window.location.origin)
+const DOUBLE_CLICK_POINTER_LOCK_SELECTOR = '.pointer-lock-double-click-only'
 
 const detectTouchDevice = () => {
   if (typeof window === 'undefined') return false
@@ -330,9 +331,7 @@ function Gallery({ user, onLogout }) {
         {!isTouchDevice && (
           <PointerLockControls
             ref={pointerLockControlsRef}
-            selector={activeArtworkId
-              ? '.gallery-container canvas[data-artwork-pointer-lock-disabled]'
-              : '.gallery-container canvas'}
+            selector={DOUBLE_CLICK_POINTER_LOCK_SELECTOR}
             onChange={handleCameraInput}
           />
         )}

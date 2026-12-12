@@ -23,3 +23,27 @@ html {
   height: 100vh;
   height: 100dvh;
 }
+
+.app-load-message {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  background: #e5e3da;
+  color: #34352f;
+  font-family: Georgia, 'Times New Roman', serif;
+  text-align: center;
+}
+
+.app-load-message h1 {
+  font-size: clamp(1.2rem, 3vw, 1.8rem);
+  font-weight: 400;
+}
+
+.app-load-message p {
+  color: #77796f;
+  font: 0.9rem 'Segoe UI', Tahoma, sans-serif;
+}

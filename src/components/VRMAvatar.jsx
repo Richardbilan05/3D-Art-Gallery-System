@@ -125,7 +125,7 @@ function createActionBundle(vrm, clips) {
   const actionClips = { ...clips }
   const actions = Object.fromEntries(Object.entries(actionClips).map(([name, clip]) => {
     const action = mixer.clipAction(clip)
-    if (name === 'run') action.timeScale = 0.85
+    if (name === 'run') action.timeScale = 1
     if (name === 'walk') action.timeScale = 0.9
     if (ONE_SHOT_ANIMATIONS.has(name)) {
       action.setLoop(THREE.LoopOnce, 1)
@@ -261,15 +261,17 @@ function VRMAvatar({
 
   useEffect(() => {
     if (!avatarBundle) return
-    const nextName = animationState && avatarBundle.actions[animationState]
-      ? animationState
-      : isTalking && avatarBundle.actions.talk
-        ? 'talk'
-        : isJumping
-          ? 'jump'
-          : isMoving
-            ? (isWalking ? 'walk' : 'run')
-            : 'idle'
+    const nextName = isWalking && avatarBundle.actions.walk
+      ? 'walk'
+      : animationState && avatarBundle.actions[animationState]
+        ? animationState
+        : isTalking && avatarBundle.actions.talk
+          ? 'talk'
+          : isJumping
+            ? 'jump'
+            : isMoving
+              ? (isWalking ? 'walk' : 'run')
+              : 'idle'
     transitionAction(avatarBundle, nextName)
   }, [avatarBundle, animationState, isJumping, isMoving, isTalking, isWalking])
 

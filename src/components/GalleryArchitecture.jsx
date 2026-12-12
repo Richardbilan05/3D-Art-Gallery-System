@@ -15,7 +15,10 @@ const stoneMaterial = {
 
 const stairStoneMaterial = {
   ...stoneMaterial,
-  roughness: 0.34,
+  color: '#8b5e3c',
+  roughness: 0.62,
+  reflectivity: 0.12,
+  clearcoat: 0,
 }
 
 const ceilingMaterial = {
@@ -68,7 +71,7 @@ function FloorTile({ marbleTexture, marbleHeightTexture, width, length, position
       receiveShadow
     >
       {lowPower
-        ? <meshBasicMaterial map={marbleTexture} color="#c9c4bb" side={THREE.DoubleSide} />
+        ? <meshBasicMaterial map={marbleTexture} color="#8b5e3c" side={THREE.DoubleSide} />
         : <meshPhysicalMaterial map={marbleTexture} bumpMap={marbleHeightTexture} side={THREE.DoubleSide} {...stoneMaterial} />}
     </mesh>
   )

@@ -269,8 +269,8 @@ function GroupTour({ planRef, avatarTypes = ['npc02', 'npc03'], loadDelay = 6500
           <VRMAvatar
             avatarType={avatarTypes[0]}
             showLoadingFallback={false}
-            skipWhenDistant
             isMoving={modes[0] === 'walk'}
+            isWalking={modes[0] === 'walk'}
             isTalking={modes[0] === 'talk'}
             animationState={modes[0]}
           />
@@ -281,8 +281,8 @@ function GroupTour({ planRef, avatarTypes = ['npc02', 'npc03'], loadDelay = 6500
           <VRMAvatar
             avatarType={avatarTypes[1]}
             showLoadingFallback={false}
-            skipWhenDistant
             isMoving={modes[1] === 'walk'}
+            isWalking={modes[1] === 'walk'}
             isTalking={modes[1] === 'talk'}
             animationState={modes[1]}
           />
@@ -385,8 +385,8 @@ function SoloTour({ planRef }) {
         <VRMAvatar
           avatarType="npc04"
           showLoadingFallback={false}
-          skipWhenDistant
           isMoving={mode === 'walk'}
+          isWalking={mode === 'walk'}
           isTalking={mode === 'talk'}
           animationState={mode}
         />

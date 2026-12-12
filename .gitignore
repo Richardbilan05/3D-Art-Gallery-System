@@ -3,3 +3,6 @@ dist
 .env
 .DS_Store
 *.log
+
+# Artwork media is served from the public R2 bucket.
+/public/images/artworks/

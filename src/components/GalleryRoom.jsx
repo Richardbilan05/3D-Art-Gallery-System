@@ -1,9 +1,10 @@
 ﻿import { useRef, useEffect, useLayoutEffect } from 'react'
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { useFrame, useThree, useLoader } from '@react-three/fiber'
 import { Text } from '@react-three/drei'
 import * as THREE from 'three'
-import { studentFrames } from '../data/studentFrames'
+import { galleryFrames } from '../data/studentFrames'
+import { resolveArtworkAssetUrl } from '../utils/artworkAssetUrl'
 import { GALLERY_WALLS, GALLERY_DIMENSIONS, STAIR_LAYOUT } from '../data/galleryLayout'
 import GalleryArchitecture from './GalleryArchitecture'
 import ArtworkFrameExperience from './ArtworkFrameExperience'
@@ -14,7 +15,7 @@ import ArtworkFrameExperience from './ArtworkFrameExperience'
 const PLAYER_RADIUS = 0.45
 const GALLERY_COLLIDERS = GALLERY_WALLS
 const ARTWORK_STANDOFF_DISTANCE = 1.05
-const ARTWORK_COLLISION_ZONES = studentFrames.map((frame) => {
+const ARTWORK_COLLISION_ZONES = galleryFrames.map((frame) => {
   const rotationY = frame.rotation[1]
   return {
     x: frame.position[0],
@@ -84,17 +85,18 @@ const WALKABLE_HEIGHT_SMOOTHING = 32
 // Raise the visitor's viewpoint slightly so the large exhibition pieces read
 // comfortably before the proximity interaction opens their collection.
 const CAMERA_EYE_HEIGHT_OFFSET = 0.45
-const ARTWORK_FRAME_WIDTH = 4.8
-const ARTWORK_FRAME_HEIGHT = 3.8
-const ARTWORK_IMAGE_WIDTH = 4.28
-const ARTWORK_IMAGE_HEIGHT = 3.28
-const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.25
+const ARTWORK_FRAME_WIDTH = 6
+const ARTWORK_FRAME_HEIGHT = 4.62
+const ARTWORK_IMAGE_WIDTH = 5.35
+const ARTWORK_IMAGE_HEIGHT = 4.1
+const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.18
+const ARTWORK_TEXTURE_SOURCES = [...new Set(galleryFrames.map((frame) => frame.image).filter(Boolean))]
 const ARTWORK_EXIT_MOVEMENT_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 ])
 
-function PictureLight({ galleryLightTargetRef, enabled = true }) {
+function PictureLight({ galleryLightTargetRef, enabled = true, height = PICTURE_LIGHT_HEIGHT }) {
   const lightRef = useRef(null)
   const targetRef = useRef(null)
   const materialRef = useRef(null)
@@ -119,15 +121,15 @@ function PictureLight({ galleryLightTargetRef, enabled = true }) {
 
   return (
     <group>
-      <mesh position={[0, PICTURE_LIGHT_HEIGHT + 0.04, 0.08]}>
+      <mesh position={[0, height + 0.04, 0.08]}>
         <boxGeometry args={[0.08, 0.08, 0.24]} />
         <meshStandardMaterial color="#282a2d" metalness={0.5} roughness={0.42} />
       </mesh>
-      <mesh position={[0, PICTURE_LIGHT_HEIGHT, 0.24]}>
+      <mesh position={[0, height, 0.24]}>
         <boxGeometry args={[1.4, 0.055, 0.12]} />
         <meshStandardMaterial color="#303236" metalness={0.48} roughness={0.4} />
       </mesh>
-      <mesh position={[0, PICTURE_LIGHT_HEIGHT - 0.035, 0.24]}>
+      <mesh position={[0, height - 0.035, 0.24]}>
         <boxGeometry args={[1.26, 0.018, 0.08]} />
         <meshStandardMaterial
           color="#fff0d2"
@@ -140,7 +142,7 @@ function PictureLight({ galleryLightTargetRef, enabled = true }) {
       {enabled && (
         <spotLight
           ref={lightRef}
-          position={[0, PICTURE_LIGHT_HEIGHT, 0.42]}
+          position={[0, height, 0.42]}
           color="#fff0d2"
           intensity={3.6}
           distance={6}
@@ -215,19 +217,29 @@ function GalleryLightSwitch({ switchRef, galleryLightTargetRef, onClick }) {
   )
 }
 
-function ArtworkSurface({ texture, galleryLightTargetRef, lowPower = false }) {
+function ArtworkSurface({ texture, galleryLightTargetRef, lowPower = false, preserveAspectRatio = false }) {
   const materialRef = useRef(null)
   const levelRef = useRef(1)
+  const sourceWidth = texture?.image?.width || ARTWORK_IMAGE_WIDTH
+  const sourceHeight = texture?.image?.height || ARTWORK_IMAGE_HEIGHT
+  const sourceAspect = sourceWidth / sourceHeight
+  const displayAspect = ARTWORK_IMAGE_WIDTH / ARTWORK_IMAGE_HEIGHT
+  const imageWidth = preserveAspectRatio && sourceAspect < displayAspect
+    ? ARTWORK_IMAGE_HEIGHT * sourceAspect
+    : ARTWORK_IMAGE_WIDTH
+  const imageHeight = preserveAspectRatio ? imageWidth / sourceAspect : ARTWORK_IMAGE_HEIGHT
 
   useFrame((_, delta) => {
     if (Math.abs(galleryLightTargetRef.current - levelRef.current) < 0.001) return
     levelRef.current = THREE.MathUtils.damp(levelRef.current, galleryLightTargetRef.current, 4, delta)
-    if (materialRef.current) materialRef.current.emissiveIntensity = 0.32 - 0.26 * levelRef.current
+    if (materialRef.current) materialRef.current.emissiveIntensity = 0.52 - 0.28 * levelRef.current
   })
+
+  if (!texture) return null
 
   return (
     <mesh position={[0, 0.035, 0.012]}>
-      <planeGeometry args={[ARTWORK_IMAGE_WIDTH, ARTWORK_IMAGE_HEIGHT]} />
+      <planeGeometry args={[imageWidth, imageHeight]} />
       {lowPower
         ? <meshBasicMaterial map={texture} toneMapped={false} />
         : <meshStandardMaterial
@@ -235,11 +247,114 @@ function ArtworkSurface({ texture, galleryLightTargetRef, lowPower = false }) {
             map={texture}
             emissiveMap={texture}
             emissive="#fff8e9"
-            emissiveIntensity={0.06}
+            emissiveIntensity={0.24}
             roughness={0.72}
             metalness={0}
           />}
     </mesh>
+  )
+}
+
+function VideoPosterSurface({ mediaUrl, galleryLightTargetRef, lowPower = false }) {
+  const [texture, setTexture] = useState(null)
+
+  useEffect(() => {
+    const video = document.createElement('video')
+    video.crossOrigin = 'anonymous'
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'metadata'
+    video.src = mediaUrl
+
+    let disposed = false
+    let captured = false
+    let posterTexture = null
+
+    const captureFrame = () => {
+      if (captured || video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) return
+      captured = true
+      const canvas = document.createElement('canvas')
+      canvas.width = video.videoWidth
+      canvas.height = video.videoHeight
+      const context = canvas.getContext('2d')
+      if (!context) return
+      context.drawImage(video, 0, 0, canvas.width, canvas.height)
+      posterTexture = new THREE.CanvasTexture(canvas)
+      posterTexture.colorSpace = THREE.SRGBColorSpace
+      posterTexture.needsUpdate = true
+      if (disposed) posterTexture.dispose()
+      else setTexture(posterTexture)
+      video.pause()
+    }
+
+    const seekToPoster = () => {
+      if (Number.isFinite(video.duration) && video.duration > 0) video.addEventListener('seeked', captureFrame, { once: true })
+      try {
+        if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = Math.min(1, video.duration / 4)
+      } catch {
+        captureFrame()
+      }
+    }
+
+    video.addEventListener('loadeddata', captureFrame, { once: true })
+    video.addEventListener('loadedmetadata', seekToPoster, { once: true })
+    video.load()
+
+    return () => {
+      disposed = true
+      video.pause()
+      video.removeEventListener('loadeddata', captureFrame)
+      video.removeEventListener('seeked', captureFrame)
+      video.removeAttribute('src')
+      video.load()
+      posterTexture?.dispose()
+    }
+  }, [mediaUrl])
+
+  return <ArtworkSurface texture={texture} galleryLightTargetRef={galleryLightTargetRef} lowPower={lowPower} />
+}
+
+function StudioLogoFrame({ texture, galleryLightTargetRef, lowPower = false }) {
+  const frameWidth = 3.7
+  const frameHeight = 4.9
+  const logoAreaWidth = 3.36
+  const logoAreaHeight = 4.48
+  const imageWidth = texture?.image?.width || logoAreaWidth
+  const imageHeight = texture?.image?.height || logoAreaHeight
+  const imageAspect = imageWidth / imageHeight
+  const areaAspect = logoAreaWidth / logoAreaHeight
+  const logoWidth = imageAspect > areaAspect ? logoAreaWidth : logoAreaHeight * imageAspect
+  const logoHeight = logoWidth / imageAspect
+
+  return (
+    <group name="studio-logo-frame" position={[-4, 2.8, 0.52]}>
+      <PictureLight galleryLightTargetRef={galleryLightTargetRef} enabled={!lowPower} height={frameHeight / 2 - 0.02} />
+      <mesh position={[0, 0, -0.12]} castShadow>
+        <boxGeometry args={[frameWidth, frameHeight, 0.16]} />
+        {lowPower
+          ? <meshBasicMaterial color="#242528" />
+          : <meshStandardMaterial color="#242528" roughness={0.5} metalness={0.14} />}
+      </mesh>
+      <mesh position={[0, 0, -0.025]}>
+        <planeGeometry args={[frameWidth - 0.26, frameHeight - 0.26]} />
+        {lowPower
+          ? <meshBasicMaterial color="#eee9df" />
+          : <meshStandardMaterial color="#eee9df" roughness={0.8} />}
+      </mesh>
+      <mesh position={[0, 0, 0.018]}>
+        <planeGeometry args={[logoWidth, logoHeight]} />
+        {lowPower
+          ? <meshBasicMaterial map={texture} toneMapped={false} />
+          : <meshStandardMaterial
+              map={texture}
+              emissiveMap={texture}
+              emissive="#fff8e9"
+              emissiveIntensity={0.24}
+              roughness={0.72}
+              metalness={0}
+            />}
+      </mesh>
+    </group>
   )
 }
 
@@ -323,14 +438,23 @@ function GalleryRoom({
   onReady,
 }) {
   const { camera, gl } = useThree()
-  const artworkTextures = useLoader(THREE.TextureLoader, studentFrames.map((artwork) => artwork.image))
+  const artworkTextures = useLoader(THREE.TextureLoader, ARTWORK_TEXTURE_SOURCES)
+  const artworkTexturesBySource = new Map(ARTWORK_TEXTURE_SOURCES.map((source, index) => [source, artworkTextures[index]]))
+  const studioLogoTexture = useLoader(THREE.TextureLoader, resolveArtworkAssetUrl('/images/artworks/2B%20Logo.png'))
   const marbleTexture = useLoader(THREE.TextureLoader, '/images/marble-floor.svg')
   const marbleHeightTexture = useLoader(THREE.TextureLoader, '/images/marble-floor-height.svg')
-  artworkTextures.forEach((texture) => {
-    texture.colorSpace = THREE.SRGBColorSpace
-  })
 
   useLayoutEffect(() => {
+    const maxAnisotropy = Math.min(lowPower ? 4 : 8, gl.capabilities.getMaxAnisotropy())
+    for (const texture of [...artworkTextures, studioLogoTexture]) {
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.anisotropy = maxAnisotropy
+      texture.magFilter = THREE.LinearFilter
+      texture.minFilter = THREE.LinearMipmapLinearFilter
+      texture.generateMipmaps = true
+      texture.needsUpdate = true
+    }
+
     for (const [texture, colorSpace] of [
       [marbleTexture, THREE.SRGBColorSpace],
       [marbleHeightTexture, THREE.NoColorSpace],
@@ -344,7 +468,7 @@ function GalleryRoom({
       texture.generateMipmaps = true
       texture.needsUpdate = true
     }
-  }, [gl, marbleHeightTexture, marbleTexture])
+  }, [artworkTextures, gl, lowPower, marbleHeightTexture, marbleTexture, studioLogoTexture])
 
   useEffect(() => {
     onReady?.()
@@ -484,10 +608,10 @@ function GalleryRoom({
     }
     const suppressedArtworkId = dismissedArtworkIdRef.current
     if (activeArtworkId && activeArtworkId !== suppressedArtworkId) {
-      const currentArtwork = studentFrames.find((artwork) => artwork.id === activeArtworkId)
+      const currentArtwork = galleryFrames.find((artwork) => artwork.id === activeArtworkId)
       if (currentArtwork && isArtworkInteractable(currentArtwork)) return currentArtwork
     }
-    const candidates = studentFrames
+    const candidates = galleryFrames
       .filter((artwork) => artwork.id !== suppressedArtworkId && isArtworkInteractable(artwork))
       .sort((first, second) => {
         const firstGroup = artworkRefs.current.get(first.id)
@@ -523,9 +647,11 @@ function GalleryRoom({
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (controlsPausedRef.current) return
-      if (typeof HTMLElement !== 'undefined' && event.target instanceof HTMLElement &&
-          event.target.closest('[data-frame-collection-scroll="true"]')) return
       if (isEditableTarget(event.target)) return
+      const isFrameScrollTarget = typeof HTMLElement !== 'undefined' &&
+        event.target instanceof HTMLElement &&
+        event.target.closest('[data-frame-collection-scroll="true"]')
+      if (isFrameScrollTarget && !ARTWORK_EXIT_MOVEMENT_KEYS.has(event.code)) return
 
       if (ARTWORK_EXIT_MOVEMENT_KEYS.has(event.code) && !event.repeat) {
         const focusedArtworkId = activeArtworkIdRef.current
@@ -545,15 +671,6 @@ function GalleryRoom({
           // back behind the character. Keep the current heading under user control.
           artworkFocusActiveRef.current = false
           artworkViewVectors.current.cachedArtworkId = null
-
-          if (!touchEnabled && document.pointerLockElement !== gl.domElement) {
-            try {
-              const lockRequest = gl.domElement.requestPointerLock?.()
-              lockRequest?.catch?.(() => {})
-            } catch {
-              // Pointer-lock remains available through the canvas click fallback.
-            }
-          }
         }
       }
 
@@ -610,7 +727,7 @@ function GalleryRoom({
   useFrame((state, delta) => {
     // Keep the walk/run pace comfortable and give collision resolution a
     // smaller per-frame step, especially when the visitor is near a wall.
-    const speed = 3.3
+    const speed = 4.0
     if (!playerPositionRef.current) {
       playerPositionRef.current = camera.position.clone()
     }
@@ -1021,7 +1138,12 @@ function GalleryRoom({
         galleryLightTargetRef={galleryLightTargetRef}
         onClick={handleLightSwitchClick}
       />
-      {studentFrames.map((frame, artworkIndex) => (
+      <StudioLogoFrame
+        texture={studioLogoTexture}
+        galleryLightTargetRef={galleryLightTargetRef}
+        lowPower={lowPower}
+      />
+      {galleryFrames.map((frame, artworkIndex) => (
         <group
           key={frame.id}
           ref={(node) => {
@@ -1047,19 +1169,36 @@ function GalleryRoom({
               ? <meshBasicMaterial color="#eee9df" />
               : <meshStandardMaterial color="#eee9df" roughness={0.8} />}
           </mesh>
-          <ArtworkSurface texture={artworkTextures[artworkIndex]} galleryLightTargetRef={galleryLightTargetRef} lowPower={lowPower} />
-          <Text
-            position={[0, -ARTWORK_FRAME_HEIGHT / 2 - 0.16, 0.045]}
-            fontSize={thirdPerson ? 0.24 : 0.16}
-            maxWidth={ARTWORK_FRAME_WIDTH - 0.3}
-            lineHeight={1}
-            textAlign="center"
-            anchorX="center"
-            anchorY="middle"
-            color="#373633"
-          >
-            {frame.displayLabel.toLocaleUpperCase('en')}
-          </Text>
+          {frame.image ? (
+            <ArtworkSurface
+              texture={artworkTexturesBySource.get(frame.image)}
+              galleryLightTargetRef={galleryLightTargetRef}
+              lowPower={lowPower}
+              preserveAspectRatio={frame.preserveAspectRatio}
+            />
+          ) : frame.collection?.find((work) => work.mediaType === 'video' && work.mediaUrl) ? (
+            <VideoPosterSurface
+              mediaUrl={frame.collection.find((work) => work.mediaType === 'video' && work.mediaUrl).mediaUrl}
+              galleryLightTargetRef={galleryLightTargetRef}
+              lowPower={lowPower}
+            />
+          ) : null}
+          {frame.displayLabel && (
+            <Text
+              position={[0, -ARTWORK_FRAME_HEIGHT / 2 - 0.16, 0.045]}
+              fontSize={Math.min(thirdPerson ? 0.5 : 0.38, 9.6 / frame.displayLabel.length)}
+              maxWidth={ARTWORK_FRAME_WIDTH - 0.3}
+              lineHeight={1}
+              textAlign="center"
+              anchorX="center"
+              anchorY="middle"
+              color="#373633"
+            >
+              {frame.preserveDisplayLabelCase
+                ? frame.displayLabel
+                : frame.displayLabel.toLocaleUpperCase('en')}
+            </Text>
+          )}
           {activeArtworkId === frame.id && (
             <ArtworkFrameExperience artwork={frame} thirdPerson={thirdPerson} mobile={touchEnabled} />
           )}

@@ -1,83 +1,177 @@
-import { artworks } from './artworks'
-import { collectionsByStudentNumber } from './studentCollections'
+import { artistProfilesByStudentNumber, collectionsByStudentNumber } from './studentCollections'
+import { resolveArtworkAssetUrl } from '../utils/artworkAssetUrl'
 
-// One physical exhibition frame per student: 25 downstairs and 15 upstairs.
+// One physical exhibition frame per student. The floor split is intentionally
+// flexible so frames can be curated onto less-used walls as the exhibition grows.
+const ARTWORK_FRAME_WIDTH = 6
+const ARTWORK_FRAME_GAP = 3
+const evenlySpacedFrames = (start, end, count) => {
+  const occupiedLength = count * ARTWORK_FRAME_WIDTH + (count - 1) * ARTWORK_FRAME_GAP
+  const endMargin = (end - start - occupiedLength) / 2
+
+  return Array.from({ length: count }, (_, index) => (
+    start + endMargin + ARTWORK_FRAME_WIDTH / 2 + index * (ARTWORK_FRAME_WIDTH + ARTWORK_FRAME_GAP)
+  ))
+}
+
+const northSouthCenters = [
+  evenlySpacedFrames(-28, -10, 1)[0],
+  ...evenlySpacedFrames(-10, 14, 2),
+  evenlySpacedFrames(14, 28, 1)[0],
+]
+const westPerimeterCenters = [
+  ...evenlySpacedFrames(-28, -0.4, 2),
+  ...evenlySpacedFrames(0.4, 28, 2),
+]
+const eastPerimeterCenters = evenlySpacedFrames(-28, 28, 4)
+const westDividerPositiveCenters = evenlySpacedFrames(7, 28, 2)
+const eastDividerNegativeCenters = evenlySpacedFrames(-28, -7, 2)
+const backWallCenter = evenlySpacedFrames(-27.5, -13, 1)[0]
+const filenameLabel = (source) => {
+  if (!source) return ''
+  const filename = decodeURIComponent(source.split('/').pop())
+  return filename.replace(/\.[^.]+$/, '')
+}
+
 const placements = [
-  // Ground floor: four balanced perimeter runs plus the accessible divider walls.
-  ...[-18, -6, 6, 18].map((z) => [-27.4, z, Math.PI / 2, 0]),
-  ...[-18, -6, 6, 18].map((z) => [27.4, z, -Math.PI / 2, 0]),
-  ...[-24, -17, -10].map((z) => [-9.4, z, Math.PI / 2, 0]),
-  ...[13, 22].map((z) => [-9.4, z, Math.PI / 2, 0]),
-  ...[-24, -17, -10].map((z) => [13.5, z, -Math.PI / 2, 0]),
-  // Front and rear walls are interrupted by divider walls at x=-10 and x=14.
-  // Keep the end frames centered in the clear wall bays instead of letting
-  // their borders slip behind those divider corners.
-  ...[-19, -6, 6, 21].map((x) => [x, -27.4, 0, 0]),
-  ...[-19, -6, 6, 21].map((x) => [x, 27.4, Math.PI, 0]),
-  [-20, -0.6, Math.PI, 0],
+  // Student 1 (asset artwork-img-0417) is on the reverse face of the 2B logo panel.
+  [-4, -0.6, Math.PI, 0],
+  // Other frames retain their positions on the long crosswall bay.
+  [backWallCenter, -0.6, Math.PI, 0],
+  [backWallCenter, 0.6, 0, 1],
+  [backWallCenter, -0.6, Math.PI, 1],
 
-  // Upper west wall meets a crosswall at z=0, so use the centers of its two
-  // unobstructed wall bays instead of mounting a frame over that junction.
-  ...[-17.5, 17.5].map((z) => [-27.4, z, Math.PI / 2, 1]),
-  // Keep the east perimeter frames evenly spaced along its uninterrupted run.
-  ...[-18, 0, 18].map((z) => [27.4, z, -Math.PI / 2, 1]),
-  [-9.4, -18, Math.PI / 2, 1], [-9.4, 18, Math.PI / 2, 1],
-  [13.5, -18, -Math.PI / 2, 1],
-  // Center one frame in each clear bay between the divider wall intersections.
-  ...[-19.2, 2, 21.2].map((x) => [x, -27.4, 0, 1]),
-  ...[-19.2, 2, 21.2].map((x) => [x, 27.4, Math.PI, 1]),
-  [-20, -0.6, Math.PI, 1],
+  // Keep the stair-side x=14 positive-Z run clear and use the other divider runs.
+  ...evenlySpacedFrames(-28, -7, 2).map((z) => [-9.4, z, Math.PI / 2, 0]),
+  [-9.4, evenlySpacedFrames(7, 28, 1)[0], Math.PI / 2, 1],
+  // Students 8 and 15 share the north run on the upper east divider, away from the stairs.
+  [13.5, eastDividerNegativeCenters[1], -Math.PI / 2, 1],
+
+  // Perimeter placements follow the clear bays between divider intersections.
+  ...northSouthCenters.map((x) => [x, -27.4, 0, 0]),
+  // Rehouse the two south-wall neighbors on the west divider to clear the row beside Jaycel.
+  ...northSouthCenters.map((x, index) => {
+    if (index === 0) return [-9.4, westDividerPositiveCenters[0], Math.PI / 2, 0]
+    if (index === 2) return [13.5, eastDividerNegativeCenters[0], -Math.PI / 2, 1]
+    if (index === 3) return [-9.4, westDividerPositiveCenters[1], Math.PI / 2, 0]
+    if (index === 1) return [13.5, eastDividerNegativeCenters[1], -Math.PI / 2, 0]
+    return [x, 27.4, Math.PI, 0]
+  }),
+  ...westPerimeterCenters.map((z) => [-27.4, z, Math.PI / 2, 0]),
+  ...eastPerimeterCenters.map((z) => [27.4, z, -Math.PI / 2, 0]),
+  ...northSouthCenters.map((x) => [x, -27.4, 0, 1]),
+  ...northSouthCenters.map((x) => [x, 27.4, Math.PI, 1]),
+  ...westPerimeterCenters.map((z) => [-27.4, z, Math.PI / 2, 1]),
+  ...eastPerimeterCenters.map((z) => [27.4, z, -Math.PI / 2, 1]),
 ]
 
 export const studentFrames = placements.map(([x, z, rotationY, floor], index) => {
   const studentNumber = index + 1
   const studentId = `student-${String(studentNumber).padStart(2, '0')}`
   const studentName = `Student ${String(studentNumber).padStart(2, '0')}`
-  const seed = artworks[(studentNumber - 1) % artworks.length]
   const customCollection = collectionsByStudentNumber[studentNumber]
-  const defaultPrimaryWork = studentNumber <= artworks.length
-    ? { ...seed, artist: studentName }
-    : {
-        id: 100 + studentNumber,
-        title: `Color Study ${String(studentNumber).padStart(2, '0')}`,
-        artist: studentName,
-        year: '2026',
-        category: 'Student exhibition',
-        medium: 'Digital artwork',
-        description: "A student exhibition placeholder. Replace this image, title, and description with the student's own artwork details.",
-        image: `/images/artworks/student-${String(studentNumber).padStart(2, '0')}.svg`,
-        color: '#d9c9b7',
-      }
-  const primaryWork = customCollection?.[0] ?? defaultPrimaryWork
-
-  const defaultSecondWork = {
-    id: `${studentId}-work-02`,
-    title: `Color Study ${String(studentNumber).padStart(2, '0')} · II`,
-    artist: studentName,
-    year: '2026',
-    category: 'Student exhibition',
-    medium: 'Digital artwork',
-    description: 'A second placeholder work in this student’s independent collection. Replace it with the student’s image and description.',
-    image: `/images/artworks/collection-02-student-${String(studentNumber).padStart(2, '0')}.svg`,
-  }
-  const secondWork = customCollection?.[1] ?? defaultSecondWork
+  const artistProfile = artistProfilesByStudentNumber[studentNumber]
+  const firstWork = customCollection?.[0]
+  const filenameBasedLabel = firstWork?.id === 'artwork-img-0417'
+    ? filenameLabel(firstWork.image)
+    : ''
 
   return {
-    ...primaryWork,
+    ...(firstWork ?? {}),
     id: index + 1,
+    image: resolveArtworkAssetUrl(firstWork?.thumbnail ?? firstWork?.image ?? null),
     studentId,
     studentName,
-    displayLabel: (customCollection ? customCollection[0].artist : studentName).toLocaleUpperCase('en'),
+    displayLabel: filenameBasedLabel || (firstWork?.artist || studentName).toLocaleUpperCase('en'),
+    preserveDisplayLabelCase: Boolean(filenameBasedLabel),
+    artistProfile,
     floor: floor === 0 ? 'ground' : 'upper',
     position: [x, floor === 0 ? 2.8 : 8.3, z],
     rotation: [0, rotationY, 0],
     initialCollectionIndex: 0,
-    collection: customCollection ?? [
-      { ...primaryWork, id: `${studentId}-work-01`, studentName },
-      { ...secondWork, studentName },
-    ],
+    collection: customCollection?.map((work) => ({
+      ...work,
+      image: resolveArtworkAssetUrl(work.image),
+      thumbnail: resolveArtworkAssetUrl(work.thumbnail),
+      mediaUrl: resolveArtworkAssetUrl(work.mediaUrl),
+    })) ?? [],
   }
 })
+
+const addedImageArtworkDefinitions = [
+  {
+    id: 'new-artwork-01-75e0a53c',
+    image: '/images/artworks/75e0a53c-6688-488a-a8c2-85ae5b01e855.jpg',
+    position: [13.5, 2.8, eastDividerNegativeCenters[0]],
+    rotation: [0, -Math.PI / 2, 0],
+  },
+  {
+    id: 'new-artwork-02-14afc2bb',
+    image: '/images/artworks/14afc2bb-8beb-4be5-8a2a-5e7d7305040e.jpg',
+    position: [21, 2.8, 27.4],
+  },
+]
+
+const registeredArtworkImages = new Set(studentFrames.map((frame) => frame.image).filter(Boolean))
+const uniqueNewArtworkFrames = addedImageArtworkDefinitions.reduce((frames, artwork) => {
+  const image = resolveArtworkAssetUrl(artwork.image)
+  if (registeredArtworkImages.has(image)) return frames
+  registeredArtworkImages.add(image)
+
+  frames.push({
+    ...artwork,
+    image,
+    studentName: '',
+    displayLabel: '',
+    preserveAspectRatio: true,
+    floor: 'ground',
+    rotation: artwork.rotation ?? [0, Math.PI, 0],
+    initialCollectionIndex: 0,
+    collection: [{
+      id: artwork.id,
+      title: '',
+      artist: '',
+      mediaType: 'image',
+      image,
+      isFullFrameArtwork: true,
+    }],
+  })
+
+  return frames
+}, [])
+
+// Additional artwork frames do not change the student count or classmate navigation.
+const additionalVideoArtwork = {
+  id: 'artwork-2b-video',
+  title: '2B',
+  artist: '2B',
+  year: '2026',
+  category: 'Student video',
+  medium: 'MP4 video',
+  mediaType: 'video',
+  mediaUrl: resolveArtworkAssetUrl('/images/artworks/compilation%20of%20performances.mp4'),
+  isFullFrameArtwork: true,
+  isPreviewHidden: true,
+}
+
+export const additionalArtworkFrames = [
+  {
+    id: 'artwork-frame-2b-video',
+    studentId: 'artwork-2b-video',
+    studentName: '2B',
+    displayLabel: filenameLabel(additionalVideoArtwork.mediaUrl),
+    preserveDisplayLabelCase: true,
+    floor: 'ground',
+    position: [-19, 2.8, 27.4],
+    rotation: [0, Math.PI, 0],
+    initialCollectionIndex: 0,
+    image: null,
+    collection: [additionalVideoArtwork],
+  },
+  ...uniqueNewArtworkFrames,
+]
+
+export const galleryFrames = [...studentFrames, ...additionalArtworkFrames]
 
 const groundFloorFrames = studentFrames.filter((frame) => frame.floor === 'ground')
 const upperFloorFrames = studentFrames.filter((frame) => frame.floor === 'upper')
@@ -85,10 +179,9 @@ const uniqueStudents = new Set(studentFrames.map((frame) => frame.studentId))
 
 if (
   studentFrames.length !== 40 ||
-  groundFloorFrames.length !== 25 ||
-  upperFloorFrames.length !== 15 ||
+  groundFloorFrames.length + upperFloorFrames.length !== 40 ||
   uniqueStudents.size !== 40 ||
-  studentFrames.some((frame) => frame.collection.length < 2)
+  studentFrames.some((frame) => !Array.isArray(frame.collection))
 ) {
-  throw new Error('The gallery must have exactly one frame per student: 25 ground-floor frames and 15 upper-floor frames.')
+  throw new Error('The gallery must have exactly one frame per student across both floors.')
 }
