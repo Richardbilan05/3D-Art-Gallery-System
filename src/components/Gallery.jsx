@@ -282,8 +282,11 @@ function Gallery({ user, onLogout }) {
       </button>
 
       <Canvas
-        dpr={isTouchDevice ? 1 : [1, 1.5]}
-        gl={{ antialias: !isTouchDevice, powerPreference: 'high-performance', stencil: false }}
+        // The scene runs on visitors' GPUs. Cap desktop rendering at native
+        // resolution and turn off MSAA so high-DPI displays do not multiply
+        // the cost of drawing every gallery surface and artwork texture.
+        dpr={1}
+        gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
         camera={{ position: [0, 1.8, 5], fov: 75 }}
       >
         <GalleryLighting targetRef={galleryLightTargetRef} lowPower={isTouchDevice} />
