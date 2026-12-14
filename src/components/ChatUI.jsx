@@ -4,6 +4,7 @@ import './ChatUI.css'
 function ChatUI({ messages, onSendMessage, mobile = false }) {
   const [input, setInput] = useState('')
   const [isOpen, setIsOpen] = useState(false)
+  const [isCollapsed, setIsCollapsed] = useState(false)
   const chatMessagesRef = useRef(null)
   const shouldStickToBottomRef = useRef(true)
 
@@ -36,7 +37,10 @@ function ChatUI({ messages, onSendMessage, mobile = false }) {
           className={`mobile-chat-toggle ${isOpen ? 'mobile-chat-toggle-hidden' : ''}`}
           aria-label="Open chat"
           aria-expanded={isOpen}
-          onClick={() => setIsOpen(true)}
+          onClick={() => {
+            setIsCollapsed(false)
+            setIsOpen(true)
+          }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 5.5A3.5 3.5 0 0 1 8.5 2h7A3.5 3.5 0 0 1 19 5.5v5A3.5 3.5 0 0 1 15.5 14H11l-4.2 3v-3.3A3.5 3.5 0 0 1 5 10.5v-5Z" />
@@ -46,19 +50,35 @@ function ChatUI({ messages, onSendMessage, mobile = false }) {
       )}
 
       <div
-        className={`chat-ui ${mobile ? 'chat-ui-mobile' : ''} ${mobile && !isOpen ? 'mobile-closed' : 'mobile-open'}`}
+        className={`chat-ui ${mobile ? 'chat-ui-mobile' : ''} ${mobile && !isOpen ? 'mobile-closed' : 'mobile-open'}${isCollapsed ? ' chat-ui-collapsed' : ''}`}
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="chat-header">
           <span>Gallery chat</span>
-          <button
-            type="button"
-            className="chat-close-button"
-            aria-label="Close chat"
-            onClick={() => setIsOpen(false)}
-          >
-            X
-          </button>
+          <div className="chat-header-actions">
+            <button
+              type="button"
+              className={`chat-collapse-button${isCollapsed ? ' is-collapsed' : ''}`}
+              aria-label={isCollapsed ? 'Expand chat' : 'Minimize chat'}
+              aria-expanded={!isCollapsed}
+              title={isCollapsed ? 'Expand chat' : 'Minimize chat'}
+              onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            {mobile && (
+              <button
+                type="button"
+                className="chat-close-button"
+                aria-label="Close chat"
+                onClick={() => setIsOpen(false)}
+              >
+                X
+              </button>
+            )}
+          </div>
         </div>
       <div ref={chatMessagesRef} className="chat-messages" onScroll={handleMessagesScroll}>
         {messages.length === 0 && (
