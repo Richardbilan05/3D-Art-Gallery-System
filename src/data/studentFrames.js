@@ -34,8 +34,8 @@ const filenameLabel = (source) => {
 }
 
 const placements = [
-  // Student 1 (asset artwork-img-0417) is on the reverse face of the 2B logo panel.
-  [-4, -0.6, Math.PI, 0],
+  // Swap the full Student 1 / Ella Austria frame placements.
+  [-27.4, westPerimeterCenters[3], Math.PI / 2, 0],
   // Other frames retain their positions on the long crosswall bay.
   [backWallCenter, -0.6, Math.PI, 0],
   [backWallCenter, 0.6, 0, 1],
@@ -57,7 +57,11 @@ const placements = [
     if (index === 1) return [13.5, eastDividerNegativeCenters[1], -Math.PI / 2, 0]
     return [x, 27.4, Math.PI, 0]
   }),
-  ...westPerimeterCenters.map((z) => [-27.4, z, Math.PI / 2, 0]),
+  ...westPerimeterCenters.map((z, index) => {
+    if (index === 2) return [13.5, eastDividerNegativeCenters[0], -Math.PI / 2, 0]
+    if (index === 3) return [-4, -0.6, Math.PI, 0]
+    return [-27.4, z, Math.PI / 2, 0]
+  }),
   ...eastPerimeterCenters.map((z) => [27.4, z, -Math.PI / 2, 0]),
   ...northSouthCenters.map((x) => [x, -27.4, 0, 1]),
   ...northSouthCenters.map((x) => [x, 27.4, Math.PI, 1]),
@@ -102,13 +106,33 @@ const addedImageArtworkDefinitions = [
   {
     id: 'new-artwork-01-75e0a53c',
     image: '/images/artworks/75e0a53c-6688-488a-a8c2-85ae5b01e855.jpg',
-    position: [13.5, 2.8, eastDividerNegativeCenters[0]],
-    rotation: [0, -Math.PI / 2, 0],
+    position: [-27.4, 2.8, westPerimeterCenters[2]],
+    rotation: [0, Math.PI / 2, 0],
   },
   {
     id: 'new-artwork-02-14afc2bb',
     image: '/images/artworks/14afc2bb-8beb-4be5-8a2a-5e7d7305040e.jpg',
     position: [21, 2.8, 27.4],
+  },
+  // Mount these on the free faces of the walls around Precious Leigh Arao's
+  // room. Their opposite faces remain unchanged for the existing frames.
+  {
+    id: 'new-artwork-03-messenger-0c244090',
+    image: '/images/artworks/Messenger_creation_0C244090-B822-41C4-8428-8DEB25634036.jpeg',
+    position: [-10.6, 2.8, 13],
+    rotation: [0, -Math.PI / 2, 0],
+  },
+  {
+    id: 'new-artwork-04-messenger-d7a7d239',
+    image: '/images/artworks/Messenger_creation_D7A7D239-D71C-40C2-BC2E-D705A37C0475.jpeg',
+    position: [-10.6, 2.8, 22],
+    rotation: [0, -Math.PI / 2, 0],
+  },
+  {
+    id: 'new-artwork-05-messenger-140356e7',
+    image: '/images/artworks/Messenger_creation_140356E7-09A0-4A6E-B38A-4780C26C78FC.jpeg',
+    position: [backWallCenter, 2.8, 0.6],
+    rotation: [0, 0, 0],
   },
 ]
 
@@ -159,8 +183,7 @@ export const additionalArtworkFrames = [
     id: 'artwork-frame-2b-video',
     studentId: 'artwork-2b-video',
     studentName: '2B',
-    displayLabel: filenameLabel(additionalVideoArtwork.mediaUrl),
-    preserveDisplayLabelCase: true,
+    displayLabel: 'COMPILATION PERFORMANCE',
     floor: 'ground',
     position: [-19, 2.8, 27.4],
     rotation: [0, Math.PI, 0],

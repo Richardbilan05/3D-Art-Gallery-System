@@ -71,7 +71,7 @@ function FloorTile({ marbleTexture, marbleHeightTexture, width, length, position
       receiveShadow
     >
       {lowPower
-        ? <meshBasicMaterial map={marbleTexture} color="#8b5e3c" side={THREE.DoubleSide} />
+        ? <meshBasicMaterial map={marbleTexture} color="#ffffff" side={THREE.DoubleSide} />
         : <meshPhysicalMaterial map={marbleTexture} bumpMap={marbleHeightTexture} side={THREE.DoubleSide} {...stoneMaterial} />}
     </mesh>
   )

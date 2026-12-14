@@ -255,7 +255,7 @@ function ArtworkSurface({ texture, galleryLightTargetRef, lowPower = false, pres
   )
 }
 
-function VideoPosterSurface({ mediaUrl, galleryLightTargetRef, lowPower = false }) {
+function VideoPosterSurface({ mediaUrl, galleryLightTargetRef, lowPower = false, mobilePreviewPlayback = false }) {
   const [texture, setTexture] = useState(null)
 
   useEffect(() => {
@@ -263,7 +263,8 @@ function VideoPosterSurface({ mediaUrl, galleryLightTargetRef, lowPower = false 
     video.crossOrigin = 'anonymous'
     video.muted = true
     video.playsInline = true
-    video.preload = 'metadata'
+    video.autoplay = lowPower && mobilePreviewPlayback
+    video.preload = video.autoplay ? 'auto' : 'metadata'
     video.src = mediaUrl
 
     let disposed = false
@@ -288,28 +289,34 @@ function VideoPosterSurface({ mediaUrl, galleryLightTargetRef, lowPower = false 
     }
 
     const seekToPoster = () => {
-      if (Number.isFinite(video.duration) && video.duration > 0) video.addEventListener('seeked', captureFrame, { once: true })
       try {
         if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = Math.min(1, video.duration / 4)
       } catch {
         captureFrame()
       }
+      // Muted inline playback prompts Safari on iOS to decode this specific
+      // preview; it is paused as soon as the frame has been copied.
+      if (video.autoplay) video.play().catch(() => {})
     }
 
-    video.addEventListener('loadeddata', captureFrame, { once: true })
-    video.addEventListener('loadedmetadata', seekToPoster, { once: true })
+    video.addEventListener('loadeddata', captureFrame)
+    video.addEventListener('canplay', captureFrame)
+    video.addEventListener('seeked', captureFrame)
+    video.addEventListener('loadedmetadata', seekToPoster)
     video.load()
 
     return () => {
       disposed = true
       video.pause()
       video.removeEventListener('loadeddata', captureFrame)
+      video.removeEventListener('canplay', captureFrame)
       video.removeEventListener('seeked', captureFrame)
+      video.removeEventListener('loadedmetadata', seekToPoster)
       video.removeAttribute('src')
       video.load()
       posterTexture?.dispose()
     }
-  }, [mediaUrl])
+  }, [lowPower, mediaUrl, mobilePreviewPlayback])
 
   return <ArtworkSurface texture={texture} galleryLightTargetRef={galleryLightTargetRef} lowPower={lowPower} />
 }
@@ -1181,12 +1188,19 @@ function GalleryRoom({
               mediaUrl={frame.collection.find((work) => work.mediaType === 'video' && work.mediaUrl).mediaUrl}
               galleryLightTargetRef={galleryLightTargetRef}
               lowPower={lowPower}
+              mobilePreviewPlayback={frame.id === 'artwork-frame-2b-video'}
             />
           ) : null}
           {frame.displayLabel && (
             <Text
-              position={[0, -ARTWORK_FRAME_HEIGHT / 2 - 0.16, 0.045]}
-              fontSize={Math.min(thirdPerson ? 0.5 : 0.38, 9.6 / frame.displayLabel.length)}
+              position={[
+                0,
+                -ARTWORK_FRAME_HEIGHT / 2 - (frame.id === 'artwork-frame-2b-video' ? 0.34 : 0.16),
+                0.045,
+              ]}
+              fontSize={frame.id === 'artwork-frame-2b-video'
+                ? 0.3
+                : Math.min(thirdPerson ? 0.5 : 0.38, 9.6 / frame.displayLabel.length)}
               maxWidth={ARTWORK_FRAME_WIDTH - 0.3}
               lineHeight={1}
               textAlign="center"

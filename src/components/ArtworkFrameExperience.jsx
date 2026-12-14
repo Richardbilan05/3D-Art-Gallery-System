@@ -16,7 +16,7 @@ function canShowCoverBio(work, artistProfile) {
   )
 }
 
-function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video' }) {
+function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video', mobile = false }) {
   if (work.isReadingArtwork) return null
 
   if (work.mediaType === 'pdf' && work.mediaUrl) {
@@ -37,7 +37,7 @@ function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = fa
         className={className}
         controls={controls}
         autoPlay={autoPlay}
-        muted={false}
+        muted={autoPlay && mobile}
         playsInline
         preload={autoPlay ? 'auto' : 'none'}
         poster={work.thumbnail || work.image}
@@ -45,6 +45,14 @@ function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = fa
         onCanPlay={(event) => {
           if (!autoPlay) return
           const video = event.currentTarget
+          if (mobile) {
+            // iOS Safari only permits autoplay for muted inline video. Keep
+            // native controls available so visitors can turn the sound on.
+            video.muted = true
+            video.defaultMuted = true
+            video.play().catch(() => {})
+            return
+          }
           video.muted = false
           video.defaultMuted = false
           video.volume = 1
@@ -524,6 +532,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                       studentName={artwork.studentName}
                       loading={work.sequenceId ? 'eager' : 'lazy'}
                       autoPlay={work.mediaType === 'video' && activeWorkIndex === index}
+                      mobile={mobile}
                       videoRef={(node) => {
                         if (node) videoRefs.current.set(work.id, node)
                         else videoRefs.current.delete(work.id)
