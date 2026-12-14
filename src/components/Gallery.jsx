@@ -63,6 +63,7 @@ const GalleryLighting = memo(function GalleryLighting({ targetRef, lowPower = fa
 // development, Vite proxies this same-origin path to the separate Node server.
 const socket = io(import.meta.env.VITE_SOCKET_URL || window.location.origin)
 const DOUBLE_CLICK_POINTER_LOCK_SELECTOR = '.pointer-lock-double-click-only'
+const CHAT_MESSAGE_TTL_MS = 60_000
 
 const detectTouchDevice = () => {
   if (typeof window === 'undefined') return false
@@ -204,8 +205,9 @@ function Gallery({ user, onLogout }) {
 
       setChatMessages(prev => [...prev, { playerId, message, playerName, timestamp: Date.now() }])
       setTimeout(() => {
-        setChatMessages(prev => prev.filter(msg => Date.now() - msg.timestamp < 5000))
-      }, 5000)
+        const cutoff = Date.now() - CHAT_MESSAGE_TTL_MS
+        setChatMessages(prev => prev.filter(msg => msg.timestamp > cutoff))
+      }, CHAT_MESSAGE_TTL_MS)
     }
 
     socket.on('connect', joinGallery)
@@ -250,7 +252,10 @@ function Gallery({ user, onLogout }) {
         },
       ])
       setTimeout(() => {
-        setChatMessages(prev => prev.filter(msg => Date.now() - msg.timestamp < 5000))
+        const cutoff = Date.now() - CHAT_MESSAGE_TTL_MS
+        setChatMessages(prev => prev.filter(msg => msg.timestamp > cutoff))
+      }, CHAT_MESSAGE_TTL_MS)
+      setTimeout(() => {
         const remaining = pendingLocalMessagesRef.current.get(trimmedMessage) ?? 0
         if (remaining <= 1) pendingLocalMessagesRef.current.delete(trimmedMessage)
         else pendingLocalMessagesRef.current.set(trimmedMessage, remaining - 1)

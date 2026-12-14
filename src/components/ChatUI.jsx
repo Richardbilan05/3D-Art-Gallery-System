@@ -4,15 +4,21 @@ import './ChatUI.css'
 function ChatUI({ messages, onSendMessage, mobile = false }) {
   const [input, setInput] = useState('')
   const [isOpen, setIsOpen] = useState(false)
-  const messagesEndRef = useRef(null)
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
+  const chatMessagesRef = useRef(null)
+  const shouldStickToBottomRef = useRef(true)
 
   useEffect(() => {
-    scrollToBottom()
+    const container = chatMessagesRef.current
+    if (shouldStickToBottomRef.current && container) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+    }
   }, [messages])
+
+  const handleMessagesScroll = (event) => {
+    const container = event.currentTarget
+    const distanceToBottom = container.scrollHeight - container.scrollTop - container.clientHeight
+    shouldStickToBottomRef.current = distanceToBottom < 40
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -54,7 +60,7 @@ function ChatUI({ messages, onSendMessage, mobile = false }) {
             X
           </button>
         </div>
-      <div className="chat-messages">
+      <div ref={chatMessagesRef} className="chat-messages" onScroll={handleMessagesScroll}>
         {messages.length === 0 && (
           <div className="chat-placeholder">
             Press Enter to send a message
@@ -66,7 +72,6 @@ function ChatUI({ messages, onSendMessage, mobile = false }) {
             <span className="message-text">{msg.message}</span>
           </div>
         ))}
-        <div ref={messagesEndRef} />
       </div>
       <form onSubmit={handleSubmit} className="chat-input">
         <input
