@@ -4,6 +4,7 @@ import './ArtworkFrameExperience.css'
 
 const FRAME_SCREEN_WIDTH = 856
 const FRAME_SCREEN_HEIGHT = 656
+const AUTO_PAGINATION_MIN_HEIGHT_TO_WIDTH_RATIO = 2
 const PREVIEW_INTERVAL_MS = 4200
 const COVER_BIO_CHARACTER_LIMIT = 300
 const WHEEL_GESTURE_IDLE_MS = 260
@@ -156,16 +157,17 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const wheelGestureLockedRef = useRef(false)
   const wheelUnlockTimerRef = useRef(null)
 
-  // Tall source images are rendered as consecutive frame-sized viewports.
-  // Every viewport uses the same original image, shifted vertically; no image
-  // files are cropped or regenerated. Descriptions stay on their own page.
+  // Only genuinely long scans are split across frame-sized pages. Standard
+  // portrait artwork is kept whole and fitted inside one frame. Explicit page
+  // sequences already have one source file per page and must not be split again.
   const paginatedCollection = useMemo(() => displayCollection.flatMap((work, index) => {
     const dimensions = imageDimensions[work.image]
     const isLongImage = Boolean(
       !work.isCollectionCover && !work.isThankYou &&
+      !work.sequenceId &&
       (work.mediaType || 'image') === 'image' && work.image &&
       dimensions?.width && dimensions?.height &&
-      dimensions.height / dimensions.width * FRAME_SCREEN_WIDTH > FRAME_SCREEN_HEIGHT + 1
+      dimensions.height / dimensions.width >= AUTO_PAGINATION_MIN_HEIGHT_TO_WIDTH_RATIO
     )
     if (!isLongImage) return [work]
 
@@ -365,6 +367,20 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     for (const video of videoRefs.current.values()) video.pause()
   }
 
+  const navigateToCollectionIndex = (requestedIndex) => {
+    const collectionViewport = scrollRef.current
+    if (!collectionViewport) return
+
+    const targetIndex = Math.max(0, Math.min(paginatedCollection.length - 1, requestedIndex))
+    const targetArticle = collectionViewport.querySelector(`[data-work-index="${targetIndex}"]`)
+    if (!targetArticle) return
+
+    currentPageIndexRef.current = targetIndex
+    setActiveWorkIndex(targetIndex)
+    recordManualScroll()
+    collectionViewport.scrollTo({ top: targetArticle.offsetTop, behavior: 'smooth' })
+  }
+
   useEffect(() => {
     if (!manualBrowse) return undefined
 
@@ -397,14 +413,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       const nextIndex = Math.max(0, Math.min(paginatedCollection.length - 1, currentIndex + direction))
       if (nextIndex === currentIndex) return
 
-      currentPageIndexRef.current = nextIndex
-      setActiveWorkIndex(nextIndex)
-      for (const video of videoRefs.current.values()) video.pause()
-
-      const nextArticle = collectionViewport.querySelector(`[data-work-index="${nextIndex}"]`)
-      if (nextArticle) {
-        collectionViewport.scrollTo({ top: nextArticle.offsetTop, behavior: 'smooth' })
-      }
+      navigateToCollectionIndex(nextIndex)
     }
 
     collectionViewport.addEventListener('wheel', handlePageWheel, { passive: false })
@@ -516,6 +525,18 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
             onKeyDown={handleManualKey}
           >
             {paginatedCollection.map((work, index) => {
+              const pageIndex = work.isAutoPaginatedPage
+                ? work.autoPageIndex
+                : work.sequenceId
+                  ? work.sequencePageIndex
+                  : null
+              const pageCount = work.isAutoPaginatedPage
+                ? work.autoPageCount
+                : work.sequenceId
+                  ? work.sequencePageCount
+                  : null
+              const hasPageNavigation = Number.isInteger(pageIndex) && pageCount > 1
+
               return (
               <article
                 className={`frame-manual-work${work.sequenceId ? ' is-sequence-page' : ''}${work.isAutoPaginatedPage ? ' is-auto-paginated-page' : ''}${work.isReadingArtwork ? ' is-reading-topic' : ''}${work.id === 'student-06-janica-01' ? ' is-own-language-poem' : ''}${work.id === 'student-08-airine-05' ? ' is-airine-poem' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}${work.isArtistProfile ? ' is-artist-profile' : ''}${work.isCollectionCover ? ' is-collection-cover' : ''}${work.isFullFrameArtwork ? ' is-full-frame-artwork' : ''}${work.isDescriptionPage ? ' is-description-page' : ''}${work.isThankYou ? ' is-thank-you' : ''}`}
@@ -539,6 +560,39 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                       }}
                     />
                   </div>
+                )}
+                {hasPageNavigation && (
+                  <nav
+                    className="frame-image-pagination"
+                    aria-label={`Artwork page ${pageIndex + 1} of ${pageCount}`}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      aria-label="Previous artwork page"
+                      disabled={pageIndex === 0}
+                      onClick={(event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        navigateToCollectionIndex(index - 1)
+                      }}
+                    >
+                      ‹
+                    </button>
+                    <span>PAGE {pageIndex + 1} / {pageCount}</span>
+                    <button
+                      type="button"
+                      aria-label="Next artwork page"
+                      disabled={pageIndex >= pageCount - 1}
+                      onClick={(event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        navigateToCollectionIndex(index + 1)
+                      }}
+                    >
+                      ›
+                    </button>
+                  </nav>
                 )}
                 {canShowCoverBio(work, artwork.artistProfile) && (
                   <p className="frame-manual-cover-bio">{work.coverBio}</p>

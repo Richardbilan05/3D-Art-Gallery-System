@@ -373,6 +373,49 @@
   box-shadow: none;
 }
 
+.frame-manual-work.is-sequence-page { position: relative; }
+
+.frame-image-pagination {
+  position: absolute;
+  z-index: 5;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(247, 245, 239, 0.24);
+  border-radius: 999px;
+  background: rgba(35, 34, 32, 0.86);
+  color: #fbf8f0;
+  font: 600 11px/1 Arial, Helvetica, sans-serif;
+  letter-spacing: 0.08em;
+  pointer-events: auto;
+}
+
+.frame-image-pagination button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(247, 245, 239, 0.28);
+  border-radius: 50%;
+  background: rgba(247, 245, 239, 0.14);
+  color: inherit;
+  font: 24px/1 Arial, Helvetica, sans-serif;
+  cursor: pointer;
+}
+
+.frame-image-pagination button:hover:not(:disabled) {
+  background: rgba(247, 245, 239, 0.28);
+}
+
+.frame-image-pagination button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
 .frame-manual-work.is-description-page {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
