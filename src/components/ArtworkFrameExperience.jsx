@@ -17,7 +17,7 @@ function canShowCoverBio(work, artistProfile) {
   )
 }
 
-function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video', mobile = false, autoPageIndex = 0 }) {
+function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, onVideoMetadata, style, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video', mobile = false, autoPageIndex = 0 }) {
   if (work.isReadingArtwork) return null
 
   if (work.mediaType === 'pdf' && work.mediaUrl) {
@@ -43,6 +43,11 @@ function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = fa
         preload={autoPlay ? 'auto' : 'none'}
         poster={work.thumbnail || work.image}
         onEnded={onVideoEnded}
+        style={style}
+        onLoadedMetadata={(event) => {
+          const video = event.currentTarget
+          onVideoMetadata?.(video.videoWidth, video.videoHeight)
+        }}
         onCanPlay={(event) => {
           if (!autoPlay) return
           const video = event.currentTarget
@@ -156,6 +161,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const [activeWorkIndex, setActiveWorkIndex] = useState(0)
   const [autoPageIndexes, setAutoPageIndexes] = useState({})
   const [imageDimensions, setImageDimensions] = useState({})
+  const [videoDimensions, setVideoDimensions] = useState({})
   const scrollRef = useRef(null)
   const videoRefs = useRef(new Map())
   const activeWorkIndexRef = useRef(null)
@@ -164,18 +170,25 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const wheelGestureLockedRef = useRef(false)
   const wheelUnlockTimerRef = useRef(null)
 
-  // Keep one original image element per artwork. Tall images move inside the
-  // fixed frame viewport in frame-height increments; no page images or crops
-  // are created. Explicit source sequences already have separate image files.
+  // Keep each original image or video element in its fixed frame viewport.
+  // Tall media moves through the viewport in frame-height increments; no page
+  // images, video copies, or crops are created.
   const paginatedCollection = useMemo(() => displayCollection.flatMap((work, index) => {
-    const dimensions = imageDimensions[work.image]
+    const isImage = (work.mediaType || 'image') === 'image'
+    const isJaycelVideo = work.mediaType === 'video' && work.artist === 'JAYCEL M. ATUN'
+    const dimensions = isImage ? imageDimensions[work.image] : videoDimensions[work.id]
     const canPaginateImage = Boolean(
       !work.isCollectionCover && !work.isThankYou &&
       !work.sequenceId &&
-      (work.mediaType || 'image') === 'image' && work.image &&
+      isImage && work.image &&
       dimensions?.width && dimensions?.height
     )
-    if (!canPaginateImage) return [work]
+    const canPaginateVideo = Boolean(
+      !work.isCollectionCover && !work.isThankYou &&
+      !work.sequenceId && isJaycelVideo && work.mediaUrl &&
+      dimensions?.width && dimensions?.height
+    )
+    if (!canPaginateImage && !canPaginateVideo) return [work]
 
     const { pageCount: totalPages, renderedHeight } = calculateArtworkPagination(
       dimensions.width,
@@ -188,9 +201,9 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     const artworkPage = {
       ...work,
       isFullFrameArtwork: true,
-      isAutoPaginatedImage: true,
+      ...(canPaginateImage ? { isAutoPaginatedImage: true } : { isAutoPaginatedVideo: true }),
       autoPageCount: totalPages,
-      autoImageHeight: renderedHeight,
+      ...(canPaginateImage ? { autoImageHeight: renderedHeight } : { autoMediaHeight: renderedHeight }),
     }
     const followingPage = displayCollection[index + 1]
     const descriptionAlreadyHasPage = followingPage?.isDescriptionPage
@@ -210,7 +223,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
         description: work.description,
       },
     ]
-  }), [displayCollection, imageDimensions])
+  }), [displayCollection, imageDimensions, videoDimensions])
 
   // Show the artist portrait first, then cycle through the actual artwork previews.
   // Selecting the frame freezes that preview and reveals the full collection.
@@ -408,7 +421,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const advanceCollection = (direction) => {
     const currentIndex = getCurrentScrollIndex()
     const currentWork = paginatedCollection[currentIndex]
-    if (currentWork?.isAutoPaginatedImage) {
+    if (currentWork?.isAutoPaginatedImage || currentWork?.isAutoPaginatedVideo) {
       const currentPageIndex = autoPageIndexesRef.current[currentWork.id] ?? 0
       const nextPageIndex = currentPageIndex + direction
       if (nextPageIndex >= 0 && nextPageIndex < currentWork.autoPageCount) {
@@ -451,8 +464,13 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     let touchStartY = null
     const handleTouchStart = (event) => {
       const currentWork = paginatedCollection[getCurrentScrollIndex()]
-      touchStartY = currentWork?.isAutoPaginatedImage
-        ? event.touches?.[0]?.clientY ?? null
+      const touchY = event.touches?.[0]?.clientY
+      const isVideoControlsTouch = currentWork?.isAutoPaginatedVideo &&
+        event.target instanceof HTMLVideoElement &&
+        Number.isFinite(touchY) &&
+        event.target.getBoundingClientRect().bottom - touchY < 64
+      touchStartY = (currentWork?.isAutoPaginatedImage || currentWork?.isAutoPaginatedVideo) && !isVideoControlsTouch
+        ? touchY ?? null
         : null
     }
     const handleTouchMove = (event) => {
@@ -579,7 +597,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
             {paginatedCollection.map((work, index) => {
               return (
               <article
-                className={`frame-manual-work${work.isAutoPaginatedImage ? ' is-auto-paginated-image' : ''}${work.isReadingArtwork ? ' is-reading-topic' : ''}${work.id === 'student-06-janica-01' ? ' is-own-language-poem' : ''}${work.id === 'student-08-airine-05' ? ' is-airine-poem' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}${work.isArtistProfile ? ' is-artist-profile' : ''}${work.isCollectionCover ? ' is-collection-cover' : ''}${work.isFullFrameArtwork ? ' is-full-frame-artwork' : ''}${work.isDescriptionPage ? ' is-description-page' : ''}${work.isThankYou ? ' is-thank-you' : ''}`}
+                className={`frame-manual-work${work.isAutoPaginatedImage ? ' is-auto-paginated-image' : ''}${work.isAutoPaginatedVideo ? ' is-auto-paginated-video' : ''}${work.isReadingArtwork ? ' is-reading-topic' : ''}${work.id === 'student-06-janica-01' ? ' is-own-language-poem' : ''}${work.id === 'student-08-airine-05' ? ' is-airine-poem' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}${work.isArtistProfile ? ' is-artist-profile' : ''}${work.isCollectionCover ? ' is-collection-cover' : ''}${work.isFullFrameArtwork ? ' is-full-frame-artwork' : ''}${work.isDescriptionPage ? ' is-description-page' : ''}${work.isThankYou ? ' is-thank-you' : ''}`}
                 data-work-index={index}
                 style={{
                   ...(work.isCollectionCover ? { '--frame-cover-image': `url("${work.image}")` } : {}),
@@ -595,6 +613,33 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                       autoPlay={work.mediaType === 'video' && activeWorkIndex === index}
                       mobile={mobile}
                       autoPageIndex={autoPageIndexes[work.id] ?? 0}
+                      onVideoMetadata={work.artist === 'JAYCEL M. ATUN' && work.mediaType === 'video'
+                        ? (width, height) => {
+                          setVideoDimensions((current) => {
+                            const existing = current[work.id]
+                            if (existing?.width === width && existing?.height === height) return current
+                            return { ...current, [work.id]: { width, height } }
+                          })
+                        }
+                        : undefined}
+                      style={work.isAutoPaginatedVideo
+                        ? {
+                          objectPosition: `center ${Math.min(
+                            100,
+                            ((autoPageIndexes[work.id] ?? 0) * FRAME_SCREEN_HEIGHT) /
+                              Math.max(1, work.autoMediaHeight - FRAME_SCREEN_HEIGHT) * 100,
+                          )}%`,
+                        }
+                        : undefined}
+                      style={work.isAutoPaginatedVideo
+                        ? {
+                          objectPosition: `center ${Math.min(
+                            100,
+                            ((autoPageIndexes[work.id] ?? 0) * FRAME_SCREEN_HEIGHT) /
+                              Math.max(1, work.autoMediaHeight - FRAME_SCREEN_HEIGHT) * 100,
+                          )}%`,
+                        }
+                        : undefined}
                       videoRef={(node) => {
                         if (node) videoRefs.current.set(work.id, node)
                         else videoRefs.current.delete(work.id)
