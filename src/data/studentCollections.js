@@ -109,13 +109,11 @@ const fullFramePdfPages = ({ id, title, artist, year = '2026', category, medium,
   ...pageImages.map((image, index) => ({
     id: `${id}-page-${String(index + 1).padStart(2, '0')}`,
     sequenceId: id,
-    sequencePageIndex: index,
-    sequencePageCount: pageImages.length,
-    title: `${title} · Page ${index + 1} of ${pageImages.length}`,
+    title,
     artist,
     year,
     category,
-    medium: `${medium} · Page ${index + 1} of ${pageImages.length}`,
+    medium,
     mediaType: 'image',
     image,
     isFullFrameArtwork: true,
@@ -158,20 +156,34 @@ const janicaThankYou = {
   description: 'Thank you for spending time with my work.',
 }
 
+const janicaArtwork1Description = `Ang tulang ito ay nagpapahayag ng pagmamahal, pagpapahalaga, at pagtatanggol sa sariling wika bilang mahalagang bahagi ng pagkakakilanlan ng bawat Pilipino. Binibigyang-diin nito ang unti-unting paglimot ng ilan sa sariling wika dahil sa higit na pagtangkilik sa mga banyagang wika at kultura. Tinalakay rin nito ang kahalagahan ng mga katutubong wika, mga wikang panrehiyon, at Filipino Sign Language bilang mga wikang nararapat kilalanin at igalang. Higit pa sa simpleng paggamit ng salita, ipinapaalala ng akda na ang wika ay sumasalamin sa ating kultura, kasaysayan, at pagkakaisa. Sa pamamagitan ng tulang ito, hinihikayat ang bawat Pilipino na ipagmalaki, gamitin, at patuloy na tangkilikin ang sariling wika upang maipasa ito sa susunod na henerasyon.`
+
+const janicaArtwork1 = {
+  id: 'student-06-janica-01',
+  title: 'Sariling Wika’y Tangkilikin, Wikang Filipino Ibandera Natin!',
+  artist: 'JANICA A. ALDEA',
+  year: '2026',
+  category: 'Tula · Pagtatangkilik sa sariling atin',
+  medium: 'Poetry · Original composition',
+  mediaType: 'poetry',
+  isReadingArtwork: true,
+  isPreviewHidden: true,
+}
+
+const janicaArtwork1DescriptionPage = {
+  id: 'student-06-janica-01-description',
+  title: janicaArtwork1.title,
+  artist: janicaArtwork1.artist,
+  year: janicaArtwork1.year,
+  mediaType: 'description',
+  isDescriptionPage: true,
+  description: janicaArtwork1Description,
+}
+
 const janicaWorks = [
   janicaCover,
-  {
-    id: 'student-06-janica-01',
-    title: 'Sariling Wika’y Tangkilikin, Wikang Filipino Ibandera Natin!',
-    artist: 'JANICA A. ALDEA',
-    year: '2026',
-    category: 'Tula · Pagtatangkilik sa sariling atin',
-    medium: 'Poetry · Original composition',
-    mediaType: 'poetry',
-    isReadingArtwork: true,
-    isPreviewHidden: true,
-    description: `Ang tulang ito ay nagpapahayag ng pagmamahal, pagpapahalaga, at pagtatanggol sa sariling wika bilang mahalagang bahagi ng pagkakakilanlan ng bawat Pilipino. Binibigyang-diin nito ang unti-unting paglimot ng ilan sa sariling wika dahil sa higit na pagtangkilik sa mga banyagang wika at kultura. Tinalakay rin nito ang kahalagahan ng mga katutubong wika, mga wikang panrehiyon, at Filipino Sign Language bilang mga wikang nararapat kilalanin at igalang. Higit pa sa simpleng paggamit ng salita, ipinapaalala ng akda na ang wika ay sumasalamin sa ating kultura, kasaysayan, at pagkakaisa. Sa pamamagitan ng tulang ito, hinihikayat ang bawat Pilipino na ipagmalaki, gamitin, at patuloy na tangkilikin ang sariling wika upang maipasa ito sa susunod na henerasyon.`,
-  },
+  janicaArtwork1,
+  janicaArtwork1DescriptionPage,
   ...fullFrameVideoPages({
     id: 'student-06-janica-02',
     title: 'Adbokasiya',
@@ -1161,17 +1173,37 @@ const addedStudentPdfArtwork = (number, slug, title, artist, folder, pageFiles, 
 
 const atunFolder = "ATUN, JAYCEL M"
 const atunArtist = "JAYCEL M. ATUN"
-const atunBio = "Jaycel Atun is an emerging poet and creative writer whose work gives voice to human emotions and untold stories. She writes about love, longing, grief, identity, and self-discovery, drawing from the realities and feelings that shape everyday life. Her poetry speaks where her voice falls silent."
+const atunBio = `Jaycel Atun is an emerging poet and creative writer whose works explore the complexities of human emotions and the untold stories hidden within everyday experiences. Through her writing, she gives life to unspoken thoughts, forgotten memories, unfulfilled dreams, and feelings that are often difficult to put into words. Her literary works explore themes of love, longing, grief, identity, self-discovery, and the realities of life. She draws inspiration from ordinary moments and personal experiences, using metaphors, symbolic imagery, and meaningful expressions to add depth to her work. Through her writing, she encourages readers to look beyond the surface and discover the deeper meaning behind each piece.
+
+For Jaycel, poetry is a way to explore life and human emotions. She finds inspiration in simple moments that often carry deeper meanings, transforming them into literary pieces through creative language and symbolism. She believes poetry allows people to understand different perspectives and express feelings that are difficult to put into words. Through her work, she hopes to give meaning to untold stories and unspoken emotions, leaving readers with something to reflect on.
+
+“MY PEN SPEAKS WHERE MY VOICE FALLS SILENT.”`
 const atunWorks = [
   addedStudentCover(14, atunFolder, atunArtist, "Thumbnail.jpg", "Poetry · Spoken word · Film", atunBio),
-  ...addedStudentVideo(14, "harana", "Harana", atunArtist, atunFolder, "Art 1 - HARANA.mp4", "Love and expression", "Filipino poetry · Video", "Harana is a Filipino poem about expressing heartfelt love through words instead of a song, instrument, or spoken voice. It reflects the sincerity of affection and the idea that the sweetest serenade can be felt even when it is not heard."),
-  ...addedStudentPdfArtwork(14, "wish-meant-for-you", "A Wish Meant for You", atunArtist, atunFolder, ["Art 2 - A WISH MEANT FOR YOU.page-01.png"], "Grief and remembrance", "Poem artwork", "This poem is a birthday tribute to Jaycel's father, who is no longer physically present. Memories, grief, and the wish that he could share another birthday express a bond that continues through love and remembrance."),
-  ...addedStudentPdfArtwork(14, "letter-never-sent", "A Letter Never Sent", atunArtist, atunFolder, ["Art 3 - A LETTER NEVER SENT.page-01.png"], "Unspoken emotions", "Poem artwork", "An introspective poem about emotions left unexpressed and thoughts that remain unresolved. It holds the wish to be understood alongside the fear of telling the truth, then turns toward acceptance of what has remained unsaid."),
-  ...addedStudentVideo(14, "pareho", "Pareho", atunArtist, atunFolder, "Art 4 - PAREHO.mp4", "Mutual feelings and courage", "Filipino poetry · Video", "Pareho reflects on two people who share feelings but cannot find the courage to speak. They carry the same hope and fear, while the words between them remain unspoken."),
-  ...addedStudentPdfArtwork(14, "growing-up-without-you", "Growing Up Without You", atunArtist, atunFolder, ["Art 5 - GROWING UP WITHOUT YOU.page-01.png"], "Family and loss", "Poem artwork", "A child grows through important milestones without the presence of their father. The poem gives shape to grief, the longing for a safe place, and the wish that he could be there to witness each new stage of life."),
-  ...addedStudentPdfArtwork(14, "resibo", "Resibo", atunArtist, atunFolder, ["Art 6 - RESIBO.page-01.png"], "Boundaries and self-worth", "Filipino poetry", "Resibo is a Filipino poem about giving endlessly in a one-sided relationship and treating love like a transaction. It reflects on neglecting oneself, recognizing personal limits, and learning to value and care for oneself."),
-  ...addedStudentPdfArtwork(14, "tahanang-hindi-naging-akin", "Ang Tahanang Hindi Naging Akin", atunArtist, atunFolder, ["Art 7 - ANG TAHANANG HINDI NAGING AKIN.page-01.png"], "Love and letting go", "Filipino poetry", "This poem remembers a love that briefly felt like home before becoming temporary. It reflects on broken promises and lingering memories, then moves toward accepting a place that was never truly one's own."),
-  ...addedStudentVideo(14, "saksi-ang-silid", "Saksi ang Silid", atunArtist, atunFolder, "Art 8 - SAKSI ANG SILID.mp4", "Memory and reflection", "Spoken word · Video", "“Minsan ang pinakatahimik na lugar ang may pinakamaingay na kuwento” — sometimes the quietest place holds the loudest story. This video invites viewers to consider the memories and feelings held by a room."),
+  ...addedStudentVideo(14, "harana", "Harana", atunArtist, atunFolder, "Art 1 - HARANA.mp4", "Love and expression", "Filipino poetry · Video", `Isang makabagbag-damdaming pagpapahayag ng pagsinta na naglalarawan sa kapangyarihan ng mga salita bilang daluyan ng tunay at wagas na pag-ibig. Inilalahad ng tula na hindi nangangailangan ng himig, instrumento, o tinig ang pag-ibig upang maiparating ang lalim ng nararamdaman. Sa halip, ginagawa nitong sariling himig ang bawat salitang isinulat at bawat taludtod na inialay sa minamahal. Ipinakikita nito ang isang taong, sa kabila ng kawalan ng kakayahang umawit o tumugtog ng gitara, ay handang ialay ang natatanging paraang mayroon siya: ang pagsusulat. Higit pa sa simpleng pag-aalay ng mga salita, ipinakikita ng akda na ang pagmamahal ay hindi nasusukat sa husay ng pag-awit o ganda ng tinig, kundi sa katapatan at sinseridad na nakapaloob sa bawat pagpapahayag. Sa huli, ipinahihiwatig ng tula na hindi kailangang marinig ang pinakamatamis na harana upang maramdaman, sapagkat may mga awiting hindi tinig ang ginagamit upang ipahayag ang pagsinta, kundi pusong buong katapatang nagmamahal.
+
+“Minsan, ang pinakamatamis na himig ay nagmumula sa mga salitang tanging puso ang nakauunawa.”`),
+  ...addedStudentPdfArtwork(14, "wish-meant-for-you", "A Wish Meant for You", atunArtist, atunFolder, ["Art 2 - A WISH MEANT FOR YOU.page-01.png"], "Grief and remembrance", "Poem artwork", `A heartfelt, true-to-life portrayal of grief, remembrance, and the enduring bond between a child and a father who is no longer physically present. Rooted in personal experience, the poem captures the bittersweet reality of celebrating another birthday while carrying the pain of losing a father who was once part of life’s most meaningful moments. Through birthday wishes, cherished memories, and moments that can only be imagined, the piece reveals the emotional weight of growing older without the person one once hoped would witness every milestone. Beyond mourning a loved one’s absence, it conveys how love remains deeply rooted in the heart, even when time and distance make togetherness impossible. The poem serves as a personal tribute to a father, expressing that although some wishes can no longer come true, the love and memories shared with him will remain part of every birthday and every chapter of life.
+
+“Another candle may fade away, but my love for you will forever stay.”`),
+  ...addedStudentPdfArtwork(14, "letter-never-sent", "A Letter Never Sent", atunArtist, atunFolder, ["Art 3 - A LETTER NEVER SENT.page-01.png"], "Unspoken emotions", "Poem artwork", `A deeply introspective portrayal of unexpressed emotions, unresolved thoughts, and the personal struggles that come with keeping feelings unspoken. The poem explores the conflict between the desire to be understood and the fear of confronting truths that may bring uncertainty, regret, or emotional vulnerability. It reflects how certain memories, unanswered questions, and unspoken sentiments can remain within a person long after the moments that gave rise to them have passed. Beyond the longing to communicate what was once unsaid, the piece presents self-expression as a means of confronting inner struggles and making sense of emotions that are difficult to understand. It also reveals that not every expression needs to reach its intended recipient to hold meaning; sometimes acknowledging one’s own feelings is already a step toward acceptance. Ultimately, it conveys that some words are never meant to be heard by another person, but are written to give voice to the parts of ourselves that have remained silent for far too long.
+
+“I sealed the words within these pages, only to discover they were key to my own silence.”`),
+  ...addedStudentVideo(14, "pareho", "Pareho", atunArtist, atunFolder, "Art 4 - PAREHO.mp4", "Mutual feelings and courage", "Filipino poetry · Video", `Isang masining na pagsasalamin sa ugnayang umiiral sa pagitan ng dalawang taong kapwa may damdamin ngunit walang lakas ng loob na bigyang-katiyakan ito. Makikita rito ang masalimuot na ugnayan ng pag-asa, pangamba, at pananabik, kung saan ang damdaming maaaring maging simula ng isang makabuluhang relasyon ay nananatiling nakakulong sa posibilidad. Sa likod ng pagkakapareho ng kanilang nararamdaman ay ang magkatulad na takot na mawala ang mayroon sila sa sandaling piliin nilang maging tapat sa isa’t isa. Ipinakikita nito na maaaring magtagpo ang dalawang puso sa iisang damdamin, ngunit mananatiling walang katiyakan ang kanilang ugnayan dahil sa magkaparehong pag-aalinlangan. Higit pa rito, inilalahad ng tula ang tahimik na bigat ng mga salitang hindi nasambit, mga pagkakataong hindi sinubukan, at mga damdaming nananatiling umaasa sa hakbang na walang sinumang makapagsimulang gawin. Sa kabila ng lahat, ipinapaalala ng akda na hindi nangangailangan ng panibagong patunay ang damdamin, ngunit kailangan nito ng tapang upang maipahayag, harapin, at mabigyan ng pagkakataong matupad.
+
+“Minsan, ang pinakamahirap aminin sa isang kaibigan ay ang damdaming higit pa sa pagkakaibigan.”`),
+  ...addedStudentPdfArtwork(14, "growing-up-without-you", "Growing Up Without You", atunArtist, atunFolder, ["Art 5 - GROWING UP WITHOUT YOU.page-01.png"], "Family and loss", "Poem artwork", `A sincere expression of the struggles and emotions of a child learning to live without a father’s presence. The poem portrays the difficulty of hiding sadness, facing personal battles, and dealing with moments when everything feels overwhelming. It reflects the desire to have someone to turn to—someone who could listen to every worry, understand every struggle, and offer comfort during difficult times. It also reveals the longing to return to childhood, when being close to a father felt like having a safe place in an uncertain world. As the speaker grows older, the absence becomes a reminder of the moments they can no longer share, the stories left untold, and the guidance they continue to wish for. Despite feeling lost and exhausted, the speaker still chooses to keep going. More than an expression of grief, the poem captures the painful reality of growing up with memories of a father and wishing he could have been there to witness every stage of life.
+
+“Growing older was never the difficult part; it was learning to face the world without you.”`),
+  ...addedStudentPdfArtwork(14, "resibo", "Resibo", atunArtist, atunFolder, ["Art 6 - RESIBO.page-01.png"], "Boundaries and self-worth", "Filipino poetry", `Isang pagsasalamin sa pag-ibig na unti-unting nagiging tila transaksiyong sinusukat sa pamamagitan ng mga sakripisyo, pagtitiis, at mga bagay na kusang ipinagkakaloob. Ang RESIBO ay konsepto ng emosyonal na pamumuhunan sa isang relasyon—talaan ng mga pagkakataong nagbigay ang isang tao nang higit sa kaniyang makakaya, umaasang magkakaroon ng katumbas na halaga ang lahat ng iyon. Inilalahad nito ang mapait na katotohanang sa paghahangad na mahalin at pahalagahan ng iba, maaaring makalimutan ng isang tao ang kaniyang sarili. Ipinakikita nito ang kahalagahan ng pagtatakda ng hangganan, pagtanggap sa mga bagay na hindi magbabago, at pagkilala na hindi dapat isantabi ang pagmamahal sa sarili kapalit ng pagmamahal ng iba. Ang tulang RESIBO ay hindi patunay na kailangang bayaran ang utang, kundi paalala ng aral na natutuhan: hindi kailangang ubusin ang sarili upang patunayang marunong kang magmahal.
+
+“Hindi lahat ng ibinigay ay kailangang suklian; may mga aral na sapat nang pagdaanan.”`),
+  ...addedStudentPdfArtwork(14, "tahanang-hindi-naging-akin", "Ang Tahanang Hindi Naging Akin", atunArtist, atunFolder, ["Art 7 - ANG TAHANANG HINDI NAGING AKIN.page-01.png"], "Love and letting go", "Filipino poetry", `Isang tula tungkol sa pag-ibig na minsang nagbigay ng pakiramdam na magkakaroon ng tahanan, ngunit nauwi lamang sa pansamantalang pananatili. Sumasalamin ito sa mga pangakong hindi natupad, mga pangarap na hindi naisakatuparan, at mga alaalang naiwan sa lugar na minsang itinuring na pahingahan. Inilalarawan nito ang sakit ng pagtanggap na hindi lahat ng taong nagparamdam sa atin na tayo’y tahanan ay mananatili. May mga taong dumarating upang buksan ang ating mga pintuan, ngunit hindi upang samahan tayo hanggang sa huli.
+
+“May mga pintuang binubuksan lamang upang ipaalala na hindi lahat ng papasukan ay may hantungan.”`),
+  ...addedStudentVideo(14, "saksi-ang-silid", "Saksi ang Silid", atunArtist, atunFolder, "Art 8 - SAKSI ANG SILID.mp4", "Memory and reflection", "Spoken word · Video", `Isang masining na paglalarawan sa silid bilang kanlungan ng taong pilit na itinatago ang tunay na sarili sa likod ng katahimikan at mga maskarang isinusuot sa harap ng mundo. Inilalarawan ng tula ang apat na sulok ng kuwarto bilang tahimik na saksi sa mga luhang hindi maipakita, mga sigaw na hindi marinig, at mga kaisipang mahirap bigyang-kahulugan. Ipinakikita nito ang pagkakaiba ng katauhang ipinakikita sa iba at ng tunay na damdaming lumilitaw lamang kapag nag-iisa. Inilalantad ng akda ang nakapapagod na katotohanan ng paulit-ulit na pagtatago ng sariling kahinaan upang mapanatili ang anyong matatag sa paningin ng iba. Ang silid ay hindi lamang pahingahan ng katawan, kundi kanlungan din ng pusong nangangailangan ng kalayaang maging totoo sa sarili, kahit sa likod lamang ng nakasarang pinto.
+
+“Minsan, ang pinakatahimik na lugar ang may pinakamaingay na kuwento.”`),
   addedStudentThanks(14, atunArtist),
 ]
 

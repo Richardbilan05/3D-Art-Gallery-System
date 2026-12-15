@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Html } from '@react-three/drei'
+import { calculateArtworkPagination } from '../utils/artworkPagination.js'
 import './ArtworkFrameExperience.css'
 
 const FRAME_SCREEN_WIDTH = 856
 const FRAME_SCREEN_HEIGHT = 656
-const AUTO_PAGINATION_MIN_HEIGHT_TO_WIDTH_RATIO = 2
 const PREVIEW_INTERVAL_MS = 4200
 const COVER_BIO_CHARACTER_LIMIT = 300
 const WHEEL_GESTURE_IDLE_MS = 260
@@ -17,7 +17,7 @@ function canShowCoverBio(work, artistProfile) {
   )
 }
 
-function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video', mobile = false }) {
+function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video', mobile = false, autoPageIndex = 0 }) {
   if (work.isReadingArtwork) return null
 
   if (work.mediaType === 'pdf' && work.mediaUrl) {
@@ -75,7 +75,12 @@ function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, autoPlay = fa
     <img
       className={className === 'frame-manual-video' ? 'frame-manual-image' : className}
       src={work.image}
-      style={work.isAutoPaginatedPage ? { top: `${work.autoPageImageTop}px` } : undefined}
+      style={work.isAutoPaginatedImage
+        ? {
+          height: `${work.autoImageHeight}px`,
+          transform: `translate3d(0, -${autoPageIndex * FRAME_SCREEN_HEIGHT}px, 0)`,
+        }
+        : undefined}
       alt={`${work.title} by ${work.artist || studentName}`}
       loading={loading}
       draggable="false"
@@ -149,46 +154,50 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const [previousPreviewIndex, setPreviousPreviewIndex] = useState(null)
   const [manualBrowse, setManualBrowse] = useState(false)
   const [activeWorkIndex, setActiveWorkIndex] = useState(0)
+  const [autoPageIndexes, setAutoPageIndexes] = useState({})
   const [imageDimensions, setImageDimensions] = useState({})
   const scrollRef = useRef(null)
   const videoRefs = useRef(new Map())
   const activeWorkIndexRef = useRef(null)
   const currentPageIndexRef = useRef(0)
+  const autoPageIndexesRef = useRef({})
   const wheelGestureLockedRef = useRef(false)
   const wheelUnlockTimerRef = useRef(null)
 
-  // Only genuinely long scans are split across frame-sized pages. Standard
-  // portrait artwork is kept whole and fitted inside one frame. Explicit page
-  // sequences already have one source file per page and must not be split again.
+  // Keep one original image element per artwork. Tall images move inside the
+  // fixed frame viewport in frame-height increments; no page images or crops
+  // are created. Explicit source sequences already have separate image files.
   const paginatedCollection = useMemo(() => displayCollection.flatMap((work, index) => {
     const dimensions = imageDimensions[work.image]
-    const isLongImage = Boolean(
+    const canPaginateImage = Boolean(
       !work.isCollectionCover && !work.isThankYou &&
       !work.sequenceId &&
       (work.mediaType || 'image') === 'image' && work.image &&
-      dimensions?.width && dimensions?.height &&
-      dimensions.height / dimensions.width >= AUTO_PAGINATION_MIN_HEIGHT_TO_WIDTH_RATIO
+      dimensions?.width && dimensions?.height
     )
-    if (!isLongImage) return [work]
+    if (!canPaginateImage) return [work]
 
-    const artworkPage = work.isFullFrameArtwork ? work : { ...work, isFullFrameArtwork: true }
+    const { pageCount: totalPages, renderedHeight } = calculateArtworkPagination(
+      dimensions.width,
+      dimensions.height,
+      FRAME_SCREEN_WIDTH,
+      FRAME_SCREEN_HEIGHT,
+    )
+    if (totalPages <= 1) return [work]
+
+    const artworkPage = {
+      ...work,
+      isFullFrameArtwork: true,
+      isAutoPaginatedImage: true,
+      autoPageCount: totalPages,
+      autoImageHeight: renderedHeight,
+    }
     const followingPage = displayCollection[index + 1]
     const descriptionAlreadyHasPage = followingPage?.isDescriptionPage
-    const renderedHeight = dimensions.height / dimensions.width * FRAME_SCREEN_WIDTH
-    const totalPages = Math.ceil(renderedHeight / FRAME_SCREEN_HEIGHT)
-    const artworkPages = Array.from({ length: totalPages }, (_, pageIndex) => ({
-      ...artworkPage,
-      id: `${work.id}-auto-page-${pageIndex + 1}`,
-      originalWorkId: work.id,
-      isAutoPaginatedPage: true,
-      autoPageIndex: pageIndex,
-      autoPageCount: totalPages,
-      autoPageImageTop: -(pageIndex * FRAME_SCREEN_HEIGHT),
-    }))
-    if (!work.description || descriptionAlreadyHasPage) return artworkPages
+    if (!work.description || descriptionAlreadyHasPage) return [artworkPage]
 
     return [
-      ...artworkPages,
+      artworkPage,
       {
         id: `${work.id}-description-page`,
         title: work.title,
@@ -210,6 +219,8 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     setPreviousPreviewIndex(null)
     setManualBrowse(false)
     setActiveWorkIndex(0)
+    setAutoPageIndexes({})
+    autoPageIndexesRef.current = {}
     activeWorkIndexRef.current = 0
     currentPageIndexRef.current = 0
     wheelGestureLockedRef.current = false
@@ -276,10 +287,6 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
         setActiveWorkIndex(index)
 
         const activeWork = paginatedCollection[index]
-        for (const [workId, video] of videoRefs.current) {
-          if (workId !== activeWork?.id) video.pause()
-        }
-
         if (activeWork?.mediaType === 'video') {
           const video = videoRefs.current.get(activeWork.id)
           if (video) {
@@ -303,7 +310,6 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     return () => {
       cancelAnimationFrame(setupFrame)
       observer?.disconnect()
-      for (const video of videoRefs.current.values()) video.pause()
     }
   }, [paginatedCollection, manualBrowse])
 
@@ -363,8 +369,16 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     if (!manualBrowse) setManualBrowse(true)
   }
 
-  const recordManualScroll = () => {
-    for (const video of videoRefs.current.values()) video.pause()
+  const getCurrentScrollIndex = () => {
+    const collectionViewport = scrollRef.current
+    if (!collectionViewport || !collectionViewport.clientHeight) return currentPageIndexRef.current
+    return Math.max(
+      0,
+      Math.min(
+        paginatedCollection.length - 1,
+        Math.round(collectionViewport.scrollTop / collectionViewport.clientHeight),
+      ),
+    )
   }
 
   const navigateToCollectionIndex = (requestedIndex) => {
@@ -377,8 +391,33 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
 
     currentPageIndexRef.current = targetIndex
     setActiveWorkIndex(targetIndex)
-    recordManualScroll()
     collectionViewport.scrollTo({ top: targetArticle.offsetTop, behavior: 'smooth' })
+  }
+
+  const setAutoPageIndex = (work, requestedIndex) => {
+    const nextPageIndex = Math.max(0, Math.min(work.autoPageCount - 1, requestedIndex))
+    const currentPageIndex = autoPageIndexesRef.current[work.id] ?? 0
+    if (nextPageIndex === currentPageIndex) return false
+
+    const nextPageIndexes = { ...autoPageIndexesRef.current, [work.id]: nextPageIndex }
+    autoPageIndexesRef.current = nextPageIndexes
+    setAutoPageIndexes(nextPageIndexes)
+    return true
+  }
+
+  const advanceCollection = (direction) => {
+    const currentIndex = getCurrentScrollIndex()
+    const currentWork = paginatedCollection[currentIndex]
+    if (currentWork?.isAutoPaginatedImage) {
+      const currentPageIndex = autoPageIndexesRef.current[currentWork.id] ?? 0
+      const nextPageIndex = currentPageIndex + direction
+      if (nextPageIndex >= 0 && nextPageIndex < currentWork.autoPageCount) {
+        setAutoPageIndex(currentWork, nextPageIndex)
+        return
+      }
+    }
+
+    navigateToCollectionIndex(currentIndex + direction)
   }
 
   useEffect(() => {
@@ -405,21 +444,45 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
         wheelGestureLockedRef.current = false
       }, WHEEL_GESTURE_IDLE_MS)
 
-      const currentArticle = event.target?.closest?.('.frame-manual-work')
-      const currentIndex = currentArticle
-        ? Number(currentArticle.dataset.workIndex)
-        : currentPageIndexRef.current
       const direction = Math.sign(event.deltaY)
-      const nextIndex = Math.max(0, Math.min(paginatedCollection.length - 1, currentIndex + direction))
-      if (nextIndex === currentIndex) return
+      advanceCollection(direction)
+    }
 
-      navigateToCollectionIndex(nextIndex)
+    let touchStartY = null
+    const handleTouchStart = (event) => {
+      const currentWork = paginatedCollection[getCurrentScrollIndex()]
+      touchStartY = currentWork?.isAutoPaginatedImage
+        ? event.touches?.[0]?.clientY ?? null
+        : null
+    }
+    const handleTouchMove = (event) => {
+      if (touchStartY === null) return
+      if (event.cancelable) event.preventDefault()
+      event.stopPropagation()
+    }
+    const handleTouchEnd = (event) => {
+      if (touchStartY === null) return
+      const endY = event.changedTouches?.[0]?.clientY
+      const deltaY = touchStartY - endY
+      touchStartY = null
+      if (Number.isFinite(deltaY) && Math.abs(deltaY) >= 22) advanceCollection(Math.sign(deltaY))
+    }
+    const handleTouchCancel = () => {
+      touchStartY = null
     }
 
     collectionViewport.addEventListener('wheel', handlePageWheel, { passive: false })
+    collectionViewport.addEventListener('touchstart', handleTouchStart, { passive: true })
+    collectionViewport.addEventListener('touchmove', handleTouchMove, { passive: false })
+    collectionViewport.addEventListener('touchend', handleTouchEnd, { passive: true })
+    collectionViewport.addEventListener('touchcancel', handleTouchCancel, { passive: true })
 
     return () => {
       collectionViewport.removeEventListener('wheel', handlePageWheel)
+      collectionViewport.removeEventListener('touchstart', handleTouchStart)
+      collectionViewport.removeEventListener('touchmove', handleTouchMove)
+      collectionViewport.removeEventListener('touchend', handleTouchEnd)
+      collectionViewport.removeEventListener('touchcancel', handleTouchCancel)
       if (wheelUnlockTimerRef.current) window.clearTimeout(wheelUnlockTimerRef.current)
       wheelUnlockTimerRef.current = null
       wheelGestureLockedRef.current = false
@@ -427,7 +490,11 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   }, [manualBrowse, paginatedCollection])
 
   const handleManualKey = (event) => {
-    if (['ArrowDown', 'PageDown', 'Space', 'ArrowUp', 'PageUp'].includes(event.code)) recordManualScroll()
+    if (['ArrowDown', 'PageDown', 'Space', 'ArrowUp', 'PageUp'].includes(event.code)) {
+      event.preventDefault()
+      const direction = ['ArrowUp', 'PageUp'].includes(event.code) ? -1 : 1
+      advanceCollection(direction)
+    }
   }
 
   const stopGalleryTouchHandling = (event) => {
@@ -439,21 +506,6 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   if (collection.length === 0) return null
 
   const previewWork = previewCollection[previewIndex] ?? previewCollection[0] ?? collection[0]
-  const numberedWorks = collection.filter((work) => (
-    !work.isCollectionCover && !work.isThankYou && !work.isArtistProfile && !work.isDescriptionPage
-  ))
-  const getPageLabel = (work) => {
-    if (work.isCollectionCover) return 'Collection cover'
-    if (work.isArtistProfile) return 'Artist profile'
-    if (work.isDescriptionPage) return 'Artwork description'
-    if (work.isThankYou) return 'With gratitude'
-    const workNumber = numberedWorks.findIndex((item) => item.id === (work.originalWorkId || work.id)) + 1
-    const baseLabel = `${String(workNumber).padStart(2, '0')} / ${String(numberedWorks.length).padStart(2, '0')}`
-    return work.isAutoPaginatedPage
-      ? `${baseLabel} · PAGE ${work.autoPageIndex + 1} / ${work.autoPageCount}`
-      : baseLabel
-  }
-
   return (
     <Html
       transform
@@ -525,21 +577,9 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
             onKeyDown={handleManualKey}
           >
             {paginatedCollection.map((work, index) => {
-              const pageIndex = work.isAutoPaginatedPage
-                ? work.autoPageIndex
-                : work.sequenceId
-                  ? work.sequencePageIndex
-                  : null
-              const pageCount = work.isAutoPaginatedPage
-                ? work.autoPageCount
-                : work.sequenceId
-                  ? work.sequencePageCount
-                  : null
-              const hasPageNavigation = Number.isInteger(pageIndex) && pageCount > 1
-
               return (
               <article
-                className={`frame-manual-work${work.sequenceId ? ' is-sequence-page' : ''}${work.isAutoPaginatedPage ? ' is-auto-paginated-page' : ''}${work.isReadingArtwork ? ' is-reading-topic' : ''}${work.id === 'student-06-janica-01' ? ' is-own-language-poem' : ''}${work.id === 'student-08-airine-05' ? ' is-airine-poem' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}${work.isArtistProfile ? ' is-artist-profile' : ''}${work.isCollectionCover ? ' is-collection-cover' : ''}${work.isFullFrameArtwork ? ' is-full-frame-artwork' : ''}${work.isDescriptionPage ? ' is-description-page' : ''}${work.isThankYou ? ' is-thank-you' : ''}`}
+                className={`frame-manual-work${work.isAutoPaginatedImage ? ' is-auto-paginated-image' : ''}${work.isReadingArtwork ? ' is-reading-topic' : ''}${work.id === 'student-06-janica-01' ? ' is-own-language-poem' : ''}${work.id === 'student-08-airine-05' ? ' is-airine-poem' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}${work.isArtistProfile ? ' is-artist-profile' : ''}${work.isCollectionCover ? ' is-collection-cover' : ''}${work.isFullFrameArtwork ? ' is-full-frame-artwork' : ''}${work.isDescriptionPage ? ' is-description-page' : ''}${work.isThankYou ? ' is-thank-you' : ''}`}
                 data-work-index={index}
                 style={{
                   ...(work.isCollectionCover ? { '--frame-cover-image': `url("${work.image}")` } : {}),
@@ -554,6 +594,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                       loading={work.sequenceId ? 'eager' : 'lazy'}
                       autoPlay={work.mediaType === 'video' && activeWorkIndex === index}
                       mobile={mobile}
+                      autoPageIndex={autoPageIndexes[work.id] ?? 0}
                       videoRef={(node) => {
                         if (node) videoRefs.current.set(work.id, node)
                         else videoRefs.current.delete(work.id)
@@ -561,48 +602,13 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                     />
                   </div>
                 )}
-                {hasPageNavigation && (
-                  <nav
-                    className="frame-image-pagination"
-                    aria-label={`Artwork page ${pageIndex + 1} of ${pageCount}`}
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      aria-label="Previous artwork page"
-                      disabled={pageIndex === 0}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        navigateToCollectionIndex(index - 1)
-                      }}
-                    >
-                      ‹
-                    </button>
-                    <span>PAGE {pageIndex + 1} / {pageCount}</span>
-                    <button
-                      type="button"
-                      aria-label="Next artwork page"
-                      disabled={pageIndex >= pageCount - 1}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        navigateToCollectionIndex(index + 1)
-                      }}
-                    >
-                      ›
-                    </button>
-                  </nav>
-                )}
                 {canShowCoverBio(work, artwork.artistProfile) && (
                   <p className="frame-manual-cover-bio">{work.coverBio}</p>
                 )}
                 {!work.isFullFrameArtwork && (
                 <div className="frame-manual-details">
                   <div className="frame-manual-details-content">
-                    <p className="frame-manual-count">
-                      {getPageLabel(work)}
-                      <span aria-hidden="true"> · </span>
+                    <p className="frame-manual-floor">
                       {artwork.floor === 'upper' ? 'Level 02' : 'Level 01'}
                     </p>
                     <h2>{work.title}</h2>
