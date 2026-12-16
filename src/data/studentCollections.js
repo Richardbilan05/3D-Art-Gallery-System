@@ -778,16 +778,19 @@ const francheskaCover = {
 const francheskaThankYou = createStudentThankYou(9, francheskaArtist)
 
 const francheskaWorks = [
-  francheskaCover,
-  ...fullFrameArtworkPages({
+  {
     id: 'student-09-francheska-01',
     title: 'The Last Note',
     artist: francheskaArtist,
+    year: '2026',
     category: 'Student life and unseen struggles',
     medium: 'Movie poster',
-    image: francheskaAsset('Artwork 1 - Movie Poster.png'),
+    mediaType: 'image',
+    image: `${francheskaAsset('Artwork 1 - Movie Poster.png')}?v=2c92f3b0`,
+    isFullFrameArtwork: true,
     description: `This poster explores the contrast between the responsible, capable image a student presents and the exhaustion and personal struggles that may stay hidden. Its school imagery and dramatic design point to the pressure of balancing academic responsibilities with life beyond school.`,
-  }),
+  },
+  francheskaCover,
   ...fullFramePdfPages({
     id: 'student-09-francheska-02',
     title: 'Captions',

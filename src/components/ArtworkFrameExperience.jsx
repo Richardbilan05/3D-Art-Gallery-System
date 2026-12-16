@@ -190,13 +190,20 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       })
       return pages
     },
-    [artwork.artistProfile, collection],
+    [artwork.artistProfile, artwork.studentId, collection],
   )
   const previewCollection = useMemo(
-    () => collection
-      .filter((work) => !work.isThankYou && !work.isArtistProfile && !work.isDescriptionPage && !work.isPreviewHidden)
-      .map((work) => canShowCoverBio(work, artwork.artistProfile) ? work : { ...work, coverBio: undefined }),
-    [artwork.artistProfile, collection],
+    () => {
+      const previewWorks = collection
+        .filter((work) => !work.isThankYou && !work.isArtistProfile && !work.isDescriptionPage && !work.isPreviewHidden)
+      const studentPreviewWorks = artwork.studentId === 'student-09'
+        ? previewWorks.filter((work) => work.id === FRANCHESKA_POSTER_ID)
+        : previewWorks
+      const selectedPreviewWorks = studentPreviewWorks.length > 0 ? studentPreviewWorks : previewWorks
+      return selectedPreviewWorks
+        .map((work) => canShowCoverBio(work, artwork.artistProfile) ? work : { ...work, coverBio: undefined })
+    },
+    [artwork.artistProfile, artwork.studentId, collection],
   )
   const initialIndex = artwork.initialCollectionIndex ?? 0
   const [previewIndex, setPreviewIndex] = useState(initialIndex)
@@ -268,7 +275,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     }
     const followingPage = displayCollection[index + 1]
     const descriptionAlreadyHasPage = followingPage?.isDescriptionPage
-    if (!work.description || descriptionAlreadyHasPage) return [artworkPage]
+    if (!work.description || descriptionAlreadyHasPage || work.id === FRANCHESKA_POSTER_ID) return [artworkPage]
 
     return [
       artworkPage,
@@ -538,9 +545,9 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
         const currentOffset = autoScrollOffsetsRef.current[currentWork.id] ?? 0
         const requestedOffset = currentOffset + delta
         const nextOffset = setAutoScrollOffset(currentWork, requestedOffset)
-        if (Math.abs(nextOffset - currentOffset) < 0.1) {
-          navigateToCollectionIndex(currentIndex + Math.sign(delta))
-        }
+        // Stay on the poster at its top and bottom. A continued wheel gesture
+        // must not spill into the cover, artist bio, or the next artwork.
+        if (Math.abs(nextOffset - currentOffset) < 0.1) return
         return
       }
 
@@ -564,7 +571,6 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     let touchStartY = null
     let touchLastY = null
     let touchWork = null
-    let touchStartOffset = 0
     const handleTouchStart = (event) => {
       touchWork = paginatedCollection[getCurrentScrollIndex()]
       const touchY = event.touches?.[0]?.clientY
@@ -576,9 +582,6 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
         ? touchY ?? null
         : null
       touchLastY = touchStartY
-      touchStartOffset = touchWork?.id === FRANCHESKA_POSTER_ID
-        ? autoScrollOffsetsRef.current[touchWork.id] ?? 0
-        : 0
     }
     const handleTouchMove = (event) => {
       if (touchStartY === null) return
@@ -598,11 +601,8 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       touchStartY = null
       touchLastY = null
       if (touchWork?.id === FRANCHESKA_POSTER_ID) {
-        const maxOffset = Math.max(0, touchWork.autoImageHeight - FRAME_SCREEN_HEIGHT)
-        const startedAtTop = touchStartOffset <= 1
-        const startedAtBottom = touchStartOffset >= maxOffset - 1
-        if (deltaY > 0 && startedAtBottom) navigateToCollectionIndex(getCurrentScrollIndex() + 1)
-        else if (deltaY < 0 && startedAtTop) navigateToCollectionIndex(getCurrentScrollIndex() - 1)
+        // A touch swipe only pans the original poster; it never navigates to
+        // another Francheska collection item at an image boundary.
         touchWork = null
         return
       }
