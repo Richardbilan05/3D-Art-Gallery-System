@@ -18,6 +18,46 @@ function canShowCoverBio(work, artistProfile) {
   )
 }
 
+function toggleArtworkFullscreen(element) {
+  if (!element) return
+  const activeFullscreen = document.fullscreenElement || document.webkitFullscreenElement
+  if (activeFullscreen === element) {
+    const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen
+    exitFullscreen?.call(document)?.catch?.(() => {})
+    return
+  }
+
+  const requestFullscreen = element.requestFullscreen || element.webkitRequestFullscreen
+  requestFullscreen?.call(element)?.catch?.(() => {})
+}
+
+function ArtworkViewControls({ expanded, onToggle }) {
+  return (
+    <>
+      <span className="frame-art-hover-tooltip" role="tooltip">
+        Double-click to full screen the art.
+      </span>
+      <button
+        className="frame-art-expand-button"
+        type="button"
+        aria-label={expanded ? 'Restore artwork to frame' : 'Expand artwork to full screen'}
+        title={expanded ? 'Restore artwork' : 'Expand artwork'}
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          onToggle(event.currentTarget.parentElement)
+        }}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          {expanded
+            ? <path d="M7 3v4H3M13 3v4h4M7 17v-4H3m10 4v-4h4" />
+            : <path d="M3 7V3h4m6 0h4v4M3 13v4h4m10-4v4h-4" />}
+        </svg>
+      </button>
+    </>
+  )
+}
+
 function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, onVideoMetadata, style, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video', mobile = false, autoPageIndex = 0, autoScrollOffset = 0 }) {
   if (work.isReadingArtwork) return null
 
@@ -167,6 +207,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const [autoScrollOffsets, setAutoScrollOffsets] = useState({})
   const [imageDimensions, setImageDimensions] = useState({})
   const [videoDimensions, setVideoDimensions] = useState({})
+  const [fullscreenArtworkId, setFullscreenArtworkId] = useState(null)
   const scrollRef = useRef(null)
   const videoRefs = useRef(new Map())
   const activeWorkIndexRef = useRef(null)
@@ -175,6 +216,20 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const autoScrollOffsetsRef = useRef({})
   const wheelGestureLockedRef = useRef(false)
   const wheelUnlockTimerRef = useRef(null)
+
+  useEffect(() => {
+    if (!manualBrowse) return undefined
+    const handleFullscreenChange = () => {
+      const fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement
+      setFullscreenArtworkId(fullscreenElement?.dataset?.artworkId ?? null)
+    }
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange)
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange)
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
+    }
+  }, [manualBrowse])
 
   // Keep each original image or video element in its fixed frame viewport.
   // Tall media moves through the viewport in frame-height increments; no page
@@ -677,7 +732,16 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                 key={work.id ?? `${artwork.studentId}-${index}`}
               >
                 {!work.isArtistProfile && !work.isDescriptionPage && (
-                  <div className="frame-manual-media">
+                  <div
+                    className="frame-manual-media"
+                    data-artwork-id={work.id}
+                    onDoubleClick={(event) => {
+                      if ((work.mediaType || 'image') !== 'image' && work.mediaType !== 'video') return
+                      event.preventDefault()
+                      event.stopPropagation()
+                      toggleArtworkFullscreen(event.currentTarget)
+                    }}
+                  >
                     <ArtworkMedia
                       work={work}
                       studentName={artwork.studentName}
@@ -718,6 +782,12 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                         else videoRefs.current.delete(work.id)
                       }}
                     />
+                    {((work.mediaType || 'image') === 'image' || work.mediaType === 'video') && (
+                      <ArtworkViewControls
+                        expanded={fullscreenArtworkId === work.id}
+                        onToggle={toggleArtworkFullscreen}
+                      />
+                    )}
                   </div>
                 )}
                 {canShowCoverBio(work, artwork.artistProfile) && (
