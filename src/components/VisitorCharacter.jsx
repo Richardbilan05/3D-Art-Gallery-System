@@ -1,4 +1,4 @@
-import { Component, useRef } from 'react'
+import { Component, useEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard, RoundedBox, Text } from '@react-three/drei'
 import * as THREE from 'three'
@@ -6,6 +6,7 @@ import VRMAvatar from './VRMAvatar'
 
 const CHARACTER_EYE_HEIGHT = 1.8
 const VISITOR_AVATAR_SCALE = [1.08, 1.14, 1.08]
+const CHAT_BUBBLE_TTL_MS = 3_000
 
 function truncateChatMessage(message, maxChars = 28) {
   const text = String(message ?? '').trim().replace(/\s+/g, ' ')
@@ -67,7 +68,19 @@ function VisitorCharacter({ player, chatMessage, isLocal = false, visible = true
   const lastTargetPosition = useRef(new THREE.Vector3())
   const hasLastTargetPosition = useRef(false)
   const relocationBlendRemaining = useRef(0)
+  const [isChatBubbleVisible, setIsChatBubbleVisible] = useState(false)
   const chatBubbleText = chatMessage ? truncateChatMessage(chatMessage.message) : ''
+
+  useEffect(() => {
+    if (!chatMessage) {
+      setIsChatBubbleVisible(false)
+      return undefined
+    }
+
+    setIsChatBubbleVisible(true)
+    const timeoutId = window.setTimeout(() => setIsChatBubbleVisible(false), CHAT_BUBBLE_TTL_MS)
+    return () => window.clearTimeout(timeoutId)
+  }, [chatMessage?.playerId, chatMessage?.timestamp, chatMessage?.message])
 
   useFrame((_, delta) => {
     if (!groupRef.current) return
@@ -135,7 +148,7 @@ function VisitorCharacter({ player, chatMessage, isLocal = false, visible = true
         </Text>
       </Billboard>
 
-      {chatMessage && (
+      {chatMessage && isChatBubbleVisible && (
         <Billboard position={[0, 2.49, 0]} follow>
           <RoundedBox args={[1.8, 0.3, 0.04]} radius={0.055} smoothness={4} position={[0, 0, -0.02]}>
             <meshBasicMaterial color="white" transparent opacity={0.94} side={THREE.DoubleSide} />
