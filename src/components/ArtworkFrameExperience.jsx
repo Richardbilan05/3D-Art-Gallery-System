@@ -405,6 +405,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
 
           content.style.width = '100%'
           content.style.transform = 'scale(1)'
+          if (panel.closest('.is-own-language-poem')) return
           const panelStyle = window.getComputedStyle(panel)
           const verticalPadding = Number.parseFloat(panelStyle.paddingTop) + Number.parseFloat(panelStyle.paddingBottom)
           const availableHeight = Math.max(1, panel.clientHeight - verticalPadding)
@@ -526,12 +527,20 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     if (!collectionViewport) return undefined
 
     const handlePageWheel = (event) => {
+      const currentIndex = getCurrentScrollIndex()
+      const currentWork = paginatedCollection[currentIndex]
+      if (currentWork?.id === 'student-06-janica-01' && event.target instanceof Element) {
+        const poemPanel = event.target.closest('.is-own-language-poem .frame-manual-details')
+        const canScrollPoem = poemPanel && (event.deltaY > 0
+          ? poemPanel.scrollTop + poemPanel.clientHeight < poemPanel.scrollHeight - 1
+          : poemPanel.scrollTop > 0)
+        if (canScrollPoem) return
+      }
+
       event.preventDefault()
       event.stopPropagation()
       if (Math.abs(event.deltaY) < 1) return
 
-      const currentIndex = getCurrentScrollIndex()
-      const currentWork = paginatedCollection[currentIndex]
       if (currentWork?.id === FRANCHESKA_POSTER_ID && currentWork.isAutoPaginatedImage) {
         const modeScale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? collectionViewport.clientHeight : 1
         const delta = Math.max(-180, Math.min(180, event.deltaY * modeScale))
@@ -629,6 +638,16 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
 
   const handleManualKey = (event) => {
     if (['ArrowDown', 'PageDown', 'Space', 'ArrowUp', 'PageUp'].includes(event.code)) {
+      if (event.target instanceof Element) {
+        const poemPanel = event.target.closest('.is-own-language-poem .frame-manual-details')
+        if (poemPanel) {
+          const direction = ['ArrowUp', 'PageUp'].includes(event.code) ? -1 : 1
+          const canScrollPoem = direction > 0
+            ? poemPanel.scrollTop + poemPanel.clientHeight < poemPanel.scrollHeight - 1
+            : poemPanel.scrollTop > 0
+          if (canScrollPoem) return
+        }
+      }
       event.preventDefault()
       const direction = ['ArrowUp', 'PageUp'].includes(event.code) ? -1 : 1
       advanceCollection(direction)
@@ -805,7 +824,11 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                   <p className="frame-manual-cover-bio">{work.coverBio}</p>
                 )}
                 {!work.isFullFrameArtwork && (
-                <div className="frame-manual-details">
+                <div
+                  className="frame-manual-details"
+                  tabIndex={work.id === 'student-06-janica-01' ? 0 : undefined}
+                  aria-label={work.id === 'student-06-janica-01' ? 'Scroll through Janica Aldea’s poem' : undefined}
+                >
                   <div className="frame-manual-details-content">
                     <p className="frame-manual-floor">
                       {artwork.floor === 'upper' ? 'Level 02' : 'Level 01'}

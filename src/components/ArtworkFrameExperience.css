@@ -656,6 +656,17 @@
 
 .frame-manual-work.is-own-language-poem .frame-manual-details {
   padding: 26px 44px 30px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(169, 146, 107, 0.72) rgba(222, 217, 207, 0.22);
+}
+.frame-manual-work.is-own-language-poem .frame-manual-details::-webkit-scrollbar { width: 6px; }
+.frame-manual-work.is-own-language-poem .frame-manual-details::-webkit-scrollbar-track { background: rgba(222, 217, 207, 0.22); }
+.frame-manual-work.is-own-language-poem .frame-manual-details::-webkit-scrollbar-thumb {
+  border: 1px solid rgba(247, 245, 239, 0.9);
+  border-radius: 999px;
+  background: rgba(169, 146, 107, 0.72);
 }
 .frame-manual-work.is-own-language-poem .frame-manual-details h2 { font-size: 39px; }
 .frame-manual-work.is-own-language-poem .frame-manual-description {

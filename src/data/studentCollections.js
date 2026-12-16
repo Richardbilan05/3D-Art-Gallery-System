@@ -158,6 +158,40 @@ const janicaThankYou = {
 
 const janicaArtwork1Description = `Ang tulang ito ay nagpapahayag ng pagmamahal, pagpapahalaga, at pagtatanggol sa sariling wika bilang mahalagang bahagi ng pagkakakilanlan ng bawat Pilipino. Binibigyang-diin nito ang unti-unting paglimot ng ilan sa sariling wika dahil sa higit na pagtangkilik sa mga banyagang wika at kultura. Tinalakay rin nito ang kahalagahan ng mga katutubong wika, mga wikang panrehiyon, at Filipino Sign Language bilang mga wikang nararapat kilalanin at igalang. Higit pa sa simpleng paggamit ng salita, ipinapaalala ng akda na ang wika ay sumasalamin sa ating kultura, kasaysayan, at pagkakaisa. Sa pamamagitan ng tulang ito, hinihikayat ang bawat Pilipino na ipagmalaki, gamitin, at patuloy na tangkilikin ang sariling wika upang maipasa ito sa susunod na henerasyon.`
 
+const janicaArtwork1Poem = `I
+WIKA, isang salita, dalawang pantig,
+Oo, isang salita lang ito, ngunit samu’t saring kahulugan ang lingid sa kaalaman ng mga tao.
+Ito ba’y patungkol lamang sa aksyong berbal na kinagagamitan nito?
+Tayong mga Pilipino, minsa’y nakakaligtaan ang saysay ng salitang ito.
+Maaalala lamang sa t’wing tayo’y pinapangaralan ng ating mga guro sa Filipino,
+Kaya kailangan nating buklatin ng mas malalim ang katuturan nito.
+
+II
+Isa, dalawa, tatlo, ilan sa mga salitang nabanggit ko’y halimbawa ng wikang meron tayo,
+Apat, lima, anim, ngunit hindi pa rin natin magawang apresyahin ang wikang kinasanayan natin.
+Pinagpipiyestahan ang mga iba’t ibang dialektong ibinibigkas, na pumapasok sa tenga natin,
+Mas itinatangkilik pa ang mga wikang banyagang naririnig sa mga pelikulang pinapanood sa telebisyon.
+Atensyo’y nakatuon sa mga bagay na walang namang saysay, kinakalimutang tangkilikin, kung anong meron tayo sa ating buhay,
+Ito’y wikang nakabaon na parang pananim, nakakalimutang alalahanin, nakatago na lang sa dilim.
+
+III
+Wikang katutubong meron tayo, ‘di binibigyang pansin, parang ikaw sa crush mo, isa lang na hangin,
+Kinakalimutan kung san ang pinagmulan, na dapat mas binibigyan ng kahalagahan.
+Wikang Legazpeño, Daragueño, pati Cebuano, minsa’y pinagkakatuwaan dahil sa iba’t ibang tono na lumalabas sa bibig ng mga taong ito’y kinagisnan,
+Ni hindi batid sa ating kaalaman, na ito ang pinagmulan, ng wikang ating kinasanayan maging sa kasalukuyan.
+Maging ang pag gamit ng Filipino Sign Language ay pinupuna, pinagkakatuwaan, at pinag-uusapan pa ng iba,
+Imbis napaigtingin, na nagsisilbing tulong natin, sa ating mga kapwa Pilipinong bingi, na hindi naman naiiba sa atin.
+
+IV
+Mga kapwa kong Pilipino, halina’t samahan niyo ako, na pausbungin, mas pakilalanin, at ipagsigawan sa buong mundo, ang wikang meron tayo,
+Tayo’y magsama-sama’t, magkaisa na maging instrumento’t mabuting ehemplo, sa mga susunod na henerasyon sa bansang ito.
+Ipagmalaki natin ang Wikang Katutubo’t Filipino Sign Language na angkin natin, at wag balewalain at isantabi na lang na parang damit mo na kinasawaan ng gamitin,
+Ito’y makabuluhan at magiging instrumento’t solusyon na matamo ang katarungang panlipunan at kapayapaan na matagal ng naglaho sa bansang kinatatayuan natin.
+Tayo’y isa sa pagbibigay kamalayan at mas mapahalagahan ang wikang ating kinasanayan na binalewala’t kinakaligtaan na dapat binabaon sa ating mga isipan,
+Kaya aking wawakasin ang pagtatanghal ng pagbigkas ng aking isinulat na tula, sa simple lamang na salita
+“Sariling wika’y tangkilikin, Wikang Filipino taas-noong ibandera natin!”
+Janica Aldea 11 – St. Stephen`
+
 const janicaArtwork1 = {
   id: 'student-06-janica-01',
   title: 'Sariling Wika’y Tangkilikin, Wikang Filipino Ibandera Natin!',
@@ -167,6 +201,7 @@ const janicaArtwork1 = {
   medium: 'Poetry · Original composition',
   mediaType: 'poetry',
   isReadingArtwork: true,
+  description: janicaArtwork1Poem,
   isPreviewHidden: true,
 }
 
