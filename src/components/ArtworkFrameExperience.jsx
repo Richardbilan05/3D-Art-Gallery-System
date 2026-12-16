@@ -8,6 +8,7 @@ const FRAME_SCREEN_HEIGHT = 656
 const PREVIEW_INTERVAL_MS = 4200
 const COVER_BIO_CHARACTER_LIMIT = 300
 const WHEEL_GESTURE_IDLE_MS = 260
+const FRANCHESKA_POSTER_ID = 'student-09-francheska-01'
 
 function canShowCoverBio(work, artistProfile) {
   return Boolean(
@@ -17,7 +18,7 @@ function canShowCoverBio(work, artistProfile) {
   )
 }
 
-function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, onVideoMetadata, style, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video', mobile = false, autoPageIndex = 0 }) {
+function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, onVideoMetadata, style, autoPlay = false, controls = true, loading = 'lazy', className = 'frame-manual-video', mobile = false, autoPageIndex = 0, autoScrollOffset = 0 }) {
   if (work.isReadingArtwork) return null
 
   if (work.mediaType === 'pdf' && work.mediaUrl) {
@@ -83,7 +84,10 @@ function ArtworkMedia({ work, studentName, videoRef, onVideoEnded, onVideoMetada
       style={work.isAutoPaginatedImage
         ? {
           height: `${work.autoImageHeight}px`,
-          transform: `translate3d(0, -${autoPageIndex * FRAME_SCREEN_HEIGHT}px, 0)`,
+          transform: `translate3d(0, -${work.id === FRANCHESKA_POSTER_ID
+            ? autoScrollOffset
+            : autoPageIndex * FRAME_SCREEN_HEIGHT}px, 0)`,
+          ...(work.id === FRANCHESKA_POSTER_ID ? { transition: 'transform 70ms linear' } : {}),
         }
         : undefined}
       alt={`${work.title} by ${work.artist || studentName}`}
@@ -160,6 +164,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const [manualBrowse, setManualBrowse] = useState(false)
   const [activeWorkIndex, setActiveWorkIndex] = useState(0)
   const [autoPageIndexes, setAutoPageIndexes] = useState({})
+  const [autoScrollOffsets, setAutoScrollOffsets] = useState({})
   const [imageDimensions, setImageDimensions] = useState({})
   const [videoDimensions, setVideoDimensions] = useState({})
   const scrollRef = useRef(null)
@@ -167,6 +172,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
   const activeWorkIndexRef = useRef(null)
   const currentPageIndexRef = useRef(0)
   const autoPageIndexesRef = useRef({})
+  const autoScrollOffsetsRef = useRef({})
   const wheelGestureLockedRef = useRef(false)
   const wheelUnlockTimerRef = useRef(null)
 
@@ -233,7 +239,9 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     setManualBrowse(false)
     setActiveWorkIndex(0)
     setAutoPageIndexes({})
+    setAutoScrollOffsets({})
     autoPageIndexesRef.current = {}
+    autoScrollOffsetsRef.current = {}
     activeWorkIndexRef.current = 0
     currentPageIndexRef.current = 0
     wheelGestureLockedRef.current = false
@@ -418,9 +426,32 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     return true
   }
 
+  const setAutoScrollOffset = (work, requestedOffset) => {
+    const maxOffset = Math.max(0, work.autoImageHeight - FRAME_SCREEN_HEIGHT)
+    const nextOffset = Math.max(0, Math.min(maxOffset, requestedOffset))
+    const currentOffset = autoScrollOffsetsRef.current[work.id] ?? 0
+    if (Math.abs(nextOffset - currentOffset) < 0.1) return currentOffset
+
+    const nextOffsets = { ...autoScrollOffsetsRef.current, [work.id]: nextOffset }
+    autoScrollOffsetsRef.current = nextOffsets
+    setAutoScrollOffsets(nextOffsets)
+    return nextOffset
+  }
+
   const advanceCollection = (direction) => {
     const currentIndex = getCurrentScrollIndex()
     const currentWork = paginatedCollection[currentIndex]
+    if (currentWork?.id === FRANCHESKA_POSTER_ID && currentWork.isAutoPaginatedImage) {
+      const currentOffset = autoScrollOffsetsRef.current[currentWork.id] ?? 0
+      const maxOffset = Math.max(0, currentWork.autoImageHeight - FRAME_SCREEN_HEIGHT)
+      const nextOffset = Math.max(0, Math.min(maxOffset, currentOffset + direction * FRAME_SCREEN_HEIGHT))
+      if (Math.abs(nextOffset - currentOffset) > 0.1) {
+        setAutoScrollOffset(currentWork, nextOffset)
+        return
+      }
+      navigateToCollectionIndex(currentIndex + direction)
+      return
+    }
     if (currentWork?.isAutoPaginatedImage || currentWork?.isAutoPaginatedVideo) {
       const currentPageIndex = autoPageIndexesRef.current[currentWork.id] ?? 0
       const nextPageIndex = currentPageIndex + direction
@@ -444,6 +475,20 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       event.stopPropagation()
       if (Math.abs(event.deltaY) < 1) return
 
+      const currentIndex = getCurrentScrollIndex()
+      const currentWork = paginatedCollection[currentIndex]
+      if (currentWork?.id === FRANCHESKA_POSTER_ID && currentWork.isAutoPaginatedImage) {
+        const modeScale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? collectionViewport.clientHeight : 1
+        const delta = Math.max(-180, Math.min(180, event.deltaY * modeScale))
+        const currentOffset = autoScrollOffsetsRef.current[currentWork.id] ?? 0
+        const requestedOffset = currentOffset + delta
+        const nextOffset = setAutoScrollOffset(currentWork, requestedOffset)
+        if (Math.abs(nextOffset - currentOffset) < 0.1) {
+          navigateToCollectionIndex(currentIndex + Math.sign(delta))
+        }
+        return
+      }
+
       if (wheelUnlockTimerRef.current) window.clearTimeout(wheelUnlockTimerRef.current)
       if (wheelGestureLockedRef.current) {
         wheelUnlockTimerRef.current = window.setTimeout(() => {
@@ -462,31 +507,58 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     }
 
     let touchStartY = null
+    let touchLastY = null
+    let touchWork = null
+    let touchStartOffset = 0
     const handleTouchStart = (event) => {
-      const currentWork = paginatedCollection[getCurrentScrollIndex()]
+      touchWork = paginatedCollection[getCurrentScrollIndex()]
       const touchY = event.touches?.[0]?.clientY
-      const isVideoControlsTouch = currentWork?.isAutoPaginatedVideo &&
+      const isVideoControlsTouch = touchWork?.isAutoPaginatedVideo &&
         event.target instanceof HTMLVideoElement &&
         Number.isFinite(touchY) &&
         event.target.getBoundingClientRect().bottom - touchY < 64
-      touchStartY = (currentWork?.isAutoPaginatedImage || currentWork?.isAutoPaginatedVideo) && !isVideoControlsTouch
+      touchStartY = (touchWork?.isAutoPaginatedImage || touchWork?.isAutoPaginatedVideo) && !isVideoControlsTouch
         ? touchY ?? null
         : null
+      touchLastY = touchStartY
+      touchStartOffset = touchWork?.id === FRANCHESKA_POSTER_ID
+        ? autoScrollOffsetsRef.current[touchWork.id] ?? 0
+        : 0
     }
     const handleTouchMove = (event) => {
       if (touchStartY === null) return
       if (event.cancelable) event.preventDefault()
       event.stopPropagation()
+      const touchY = event.touches?.[0]?.clientY
+      if (touchWork?.id === FRANCHESKA_POSTER_ID && Number.isFinite(touchY)) {
+        const currentOffset = autoScrollOffsetsRef.current[touchWork.id] ?? 0
+        setAutoScrollOffset(touchWork, currentOffset + touchLastY - touchY)
+        touchLastY = touchY
+      }
     }
     const handleTouchEnd = (event) => {
       if (touchStartY === null) return
       const endY = event.changedTouches?.[0]?.clientY
       const deltaY = touchStartY - endY
       touchStartY = null
+      touchLastY = null
+      if (touchWork?.id === FRANCHESKA_POSTER_ID) {
+        const maxOffset = Math.max(0, touchWork.autoImageHeight - FRAME_SCREEN_HEIGHT)
+        const startedAtTop = touchStartOffset <= 1
+        const startedAtBottom = touchStartOffset >= maxOffset - 1
+        if (deltaY > 0 && startedAtBottom) navigateToCollectionIndex(getCurrentScrollIndex() + 1)
+        else if (deltaY < 0 && startedAtTop) navigateToCollectionIndex(getCurrentScrollIndex() - 1)
+        touchWork = null
+        return
+      }
+      touchWork = null
       if (Number.isFinite(deltaY) && Math.abs(deltaY) >= 22) advanceCollection(Math.sign(deltaY))
     }
     const handleTouchCancel = () => {
       touchStartY = null
+      touchLastY = null
+      touchWork = null
+      touchStartOffset = 0
     }
 
     collectionViewport.addEventListener('wheel', handlePageWheel, { passive: false })
@@ -597,7 +669,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
             {paginatedCollection.map((work, index) => {
               return (
               <article
-                className={`frame-manual-work${work.isAutoPaginatedImage ? ' is-auto-paginated-image' : ''}${work.isAutoPaginatedVideo ? ' is-auto-paginated-video' : ''}${work.isReadingArtwork ? ' is-reading-topic' : ''}${work.id === 'student-06-janica-01' ? ' is-own-language-poem' : ''}${work.id === 'student-08-airine-05' ? ' is-airine-poem' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}${work.isArtistProfile ? ' is-artist-profile' : ''}${work.isCollectionCover ? ' is-collection-cover' : ''}${work.isFullFrameArtwork ? ' is-full-frame-artwork' : ''}${work.isDescriptionPage ? ' is-description-page' : ''}${work.isThankYou ? ' is-thank-you' : ''}`}
+                className={`frame-manual-work${work.isAutoPaginatedImage ? ' is-auto-paginated-image' : ''}${work.isAutoPaginatedVideo ? ' is-auto-paginated-video' : ''}${work.id === FRANCHESKA_POSTER_ID ? ' is-francheska-poster' : ''}${work.isReadingArtwork ? ' is-reading-topic' : ''}${work.id === 'student-06-janica-01' ? ' is-own-language-poem' : ''}${work.id === 'student-08-airine-05' ? ' is-airine-poem' : ''}${work.mediaType === 'video' ? ' is-video-topic' : ''}${work.isArtistProfile ? ' is-artist-profile' : ''}${work.isCollectionCover ? ' is-collection-cover' : ''}${work.isFullFrameArtwork ? ' is-full-frame-artwork' : ''}${work.isDescriptionPage ? ' is-description-page' : ''}${work.isThankYou ? ' is-thank-you' : ''}`}
                 data-work-index={index}
                 style={{
                   ...(work.isCollectionCover ? { '--frame-cover-image': `url("${work.image}")` } : {}),
@@ -613,6 +685,7 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                       autoPlay={work.mediaType === 'video' && activeWorkIndex === index}
                       mobile={mobile}
                       autoPageIndex={autoPageIndexes[work.id] ?? 0}
+                      autoScrollOffset={autoScrollOffsets[work.id] ?? 0}
                       onVideoMetadata={work.artist === 'JAYCEL M. ATUN' && work.mediaType === 'video'
                         ? (width, height) => {
                           setVideoDimensions((current) => {

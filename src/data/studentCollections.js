@@ -779,16 +779,13 @@ const francheskaThankYou = createStudentThankYou(9, francheskaArtist)
 
 const francheskaWorks = [
   francheskaCover,
-  ...fullFramePdfPages({
+  ...fullFrameArtworkPages({
     id: 'student-09-francheska-01',
     title: 'The Last Note',
     artist: francheskaArtist,
     category: 'Student life and unseen struggles',
     medium: 'Movie poster',
-    pageImages: [
-      francheskaAsset('Artwork 1 - Movie Poster.png'),
-      francheskaAsset('Artwork 1 - Movie Poster next page.png'),
-    ],
+    image: francheskaAsset('Artwork 1 - Movie Poster.png'),
     description: `This poster explores the contrast between the responsible, capable image a student presents and the exhaustion and personal struggles that may stay hidden. Its school imagery and dramatic design point to the pressure of balancing academic responsibilities with life beyond school.`,
   }),
   ...fullFramePdfPages({
