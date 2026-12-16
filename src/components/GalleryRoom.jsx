@@ -91,6 +91,10 @@ const ARTWORK_IMAGE_WIDTH = 5.35
 const ARTWORK_IMAGE_HEIGHT = 4.1
 const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.18
 const ARTWORK_TEXTURE_SOURCES = [...new Set(galleryFrames.map((frame) => frame.image).filter(Boolean))]
+const MOBILE_ARTWORK_TEXTURE_TARGET = 10
+const MOBILE_ARTWORK_TEXTURE_CACHE_LIMIT = 12
+const MOBILE_ARTWORK_TEXTURE_SCAN_SECONDS = 0.65
+const MOBILE_ARTWORK_TEXTURE_MAX_DIMENSION = 1024
 const ARTWORK_EXIT_MOVEMENT_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
@@ -430,11 +434,175 @@ function keepViewInsideGallery(origin, direction, desiredDistance, scratch) {
   return safeDistance
 }
 
-function GalleryRoom({
+function configureArtworkTexture(texture, { maxAnisotropy = 1, mobile = false } = {}) {
+  if (mobile) {
+    const image = texture.image
+    const width = image?.naturalWidth || image?.videoWidth || image?.width
+    const height = image?.naturalHeight || image?.videoHeight || image?.height
+    const longestSide = Math.max(width || 0, height || 0)
+
+    if (longestSide > MOBILE_ARTWORK_TEXTURE_MAX_DIMENSION) {
+      const scale = MOBILE_ARTWORK_TEXTURE_MAX_DIMENSION / longestSide
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(width * scale))
+      canvas.height = Math.max(1, Math.round(height * scale))
+      const context = canvas.getContext('2d')
+      if (context) {
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        texture.image = canvas
+      }
+    }
+  }
+
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = mobile ? 1 : maxAnisotropy
+  texture.magFilter = THREE.LinearFilter
+  texture.minFilter = mobile ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter
+  texture.generateMipmaps = !mobile
+  texture.needsUpdate = true
+}
+
+function DesktopArtworkTextureLoader({ renderScene }) {
+  const textures = useLoader(THREE.TextureLoader, ARTWORK_TEXTURE_SOURCES)
+  const { gl } = useThree()
+  const texturesBySource = new Map(ARTWORK_TEXTURE_SOURCES.map((source, index) => [source, textures[index]]))
+
+  useLayoutEffect(() => {
+    const maxAnisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy())
+    textures.forEach((texture) => configureArtworkTexture(texture, { maxAnisotropy }))
+  }, [gl, textures])
+
+  return renderScene(texturesBySource)
+}
+
+function MobileArtworkTextureLoader({ renderScene }) {
+  const { camera, gl } = useThree()
+  const [texturesBySource, setTexturesBySource] = useState(() => new Map())
+  const texturesRef = useRef(new Map())
+  const loadingRef = useRef(new Set())
+  const failedUntilRef = useRef(new Map())
+  const activeLoadsRef = useRef(0)
+  const lastScanRef = useRef(0)
+  const mountedRef = useRef(true)
+  const previousPublishedTexturesRef = useRef(new Map())
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      texturesRef.current.forEach(({ texture }) => texture.dispose())
+      texturesRef.current.clear()
+    }
+  }, [])
+
+  useEffect(() => {
+    previousPublishedTexturesRef.current.forEach((texture, source) => {
+      if (texturesBySource.get(source) !== texture) texture.dispose()
+    })
+    previousPublishedTexturesRef.current = texturesBySource
+  }, [texturesBySource])
+
+  useFrame((_, delta) => {
+    lastScanRef.current += delta
+    if (lastScanRef.current < MOBILE_ARTWORK_TEXTURE_SCAN_SECONDS) return
+    lastScanRef.current = 0
+
+    const cameraPosition = camera.position
+    const nearestFrames = galleryFrames
+      .filter((frame) => frame.image)
+      .map((frame) => {
+        const dx = frame.position[0] - cameraPosition.x
+        const dy = frame.position[1] - cameraPosition.y
+        const dz = frame.position[2] - cameraPosition.z
+        return { source: frame.image, distanceSquared: dx * dx + dy * dy + dz * dz }
+      })
+      .sort((left, right) => left.distanceSquared - right.distanceSquared)
+      .slice(0, MOBILE_ARTWORK_TEXTURE_TARGET)
+
+    const desiredSources = new Set(nearestFrames.map(({ source }) => source))
+    const now = Date.now()
+    texturesRef.current.forEach((entry, source) => {
+      if (desiredSources.has(source)) entry.lastUsed = now
+    })
+
+    while (texturesRef.current.size >= MOBILE_ARTWORK_TEXTURE_CACHE_LIMIT) {
+      let oldestSource = null
+      let oldestUse = Infinity
+      texturesRef.current.forEach((entry, source) => {
+        if (!desiredSources.has(source) && entry.lastUsed < oldestUse) {
+          oldestSource = source
+          oldestUse = entry.lastUsed
+        }
+      })
+      if (!oldestSource) break
+      texturesRef.current.delete(oldestSource)
+      const nextTextures = new Map(Array.from(texturesRef.current, ([source, entry]) => [source, entry.texture]))
+      setTexturesBySource(nextTextures)
+    }
+
+    const pendingSources = [...desiredSources]
+      .filter((source) => (
+        !texturesRef.current.has(source) &&
+        !loadingRef.current.has(source) &&
+        (failedUntilRef.current.get(source) || 0) <= now
+      ))
+    const availableLoads = Math.max(0, 2 - activeLoadsRef.current)
+
+    pendingSources.slice(0, availableLoads).forEach((source) => {
+      loadingRef.current.add(source)
+      activeLoadsRef.current += 1
+
+      const loader = new THREE.TextureLoader()
+      loader.setCrossOrigin('anonymous')
+      loader.loadAsync(source)
+        .then((texture) => {
+          if (!mountedRef.current) {
+            texture.dispose()
+            return
+          }
+
+          configureArtworkTexture(texture, {
+            maxAnisotropy: Math.min(4, gl.capabilities.getMaxAnisotropy()),
+            mobile: true,
+          })
+          texturesRef.current.set(source, { texture, lastUsed: Date.now() })
+          const nextTextures = new Map(Array.from(texturesRef.current, ([key, entry]) => [key, entry.texture]))
+          setTexturesBySource(nextTextures)
+        })
+        .catch(() => {
+          // One unavailable artwork should leave its frame blank rather than
+          // prevent the entire gallery from opening on a mobile connection.
+          failedUntilRef.current.set(source, Date.now() + 15_000)
+        })
+        .finally(() => {
+          loadingRef.current.delete(source)
+          activeLoadsRef.current = Math.max(0, activeLoadsRef.current - 1)
+        })
+    })
+  })
+
+  return renderScene(texturesBySource)
+}
+
+function GalleryRoom(props) {
+  const renderScene = (artworkTexturesBySource) => (
+    <GalleryRoomScene
+      {...props}
+      artworkTexturesBySource={artworkTexturesBySource}
+    />
+  )
+
+  return props.lowPower
+    ? <MobileArtworkTextureLoader renderScene={renderScene} />
+    : <DesktopArtworkTextureLoader renderScene={renderScene} />
+}
+
+function GalleryRoomScene({
   onPositionChange,
   inputRef,
   touchEnabled = false,
   lowPower = false,
+  artworkTexturesBySource,
   thirdPerson = false,
   controlsPaused = false,
   galleryLightTargetRef,
@@ -445,22 +613,13 @@ function GalleryRoom({
   onReady,
 }) {
   const { camera, gl } = useThree()
-  const artworkTextures = useLoader(THREE.TextureLoader, ARTWORK_TEXTURE_SOURCES)
-  const artworkTexturesBySource = new Map(ARTWORK_TEXTURE_SOURCES.map((source, index) => [source, artworkTextures[index]]))
   const studioLogoTexture = useLoader(THREE.TextureLoader, resolveArtworkAssetUrl('/images/artworks/2B%20Logo.png'))
   const marbleTexture = useLoader(THREE.TextureLoader, '/images/marble-floor.svg')
   const marbleHeightTexture = useLoader(THREE.TextureLoader, '/images/marble-floor-height.svg')
 
   useLayoutEffect(() => {
     const maxAnisotropy = Math.min(lowPower ? 4 : 8, gl.capabilities.getMaxAnisotropy())
-    for (const texture of [...artworkTextures, studioLogoTexture]) {
-      texture.colorSpace = THREE.SRGBColorSpace
-      texture.anisotropy = maxAnisotropy
-      texture.magFilter = THREE.LinearFilter
-      texture.minFilter = THREE.LinearMipmapLinearFilter
-      texture.generateMipmaps = true
-      texture.needsUpdate = true
-    }
+    configureArtworkTexture(studioLogoTexture, { maxAnisotropy })
 
     for (const [texture, colorSpace] of [
       [marbleTexture, THREE.SRGBColorSpace],
@@ -475,7 +634,7 @@ function GalleryRoom({
       texture.generateMipmaps = true
       texture.needsUpdate = true
     }
-  }, [artworkTextures, gl, lowPower, marbleHeightTexture, marbleTexture, studioLogoTexture])
+  }, [gl, lowPower, marbleHeightTexture, marbleTexture, studioLogoTexture])
 
   useEffect(() => {
     onReady?.()
