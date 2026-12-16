@@ -728,6 +728,24 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
                   <div
                     className="frame-manual-media"
                     data-artwork-id={work.id}
+                    onPointerMove={(event) => {
+                      const media = event.currentTarget
+                      const bounds = media.getBoundingClientRect()
+                      const tooltip = media.querySelector('.frame-art-hover-tooltip')
+                      const tooltipWidth = tooltip?.offsetWidth ?? 200
+                      const tooltipHeight = tooltip?.offsetHeight ?? 32
+                      const cursorGap = 14
+                      const x = Math.min(
+                        Math.max(event.clientX - bounds.left + cursorGap, 0),
+                        Math.max(0, bounds.width - tooltipWidth),
+                      )
+                      const y = Math.min(
+                        Math.max(event.clientY - bounds.top + cursorGap, 0),
+                        Math.max(0, bounds.height - tooltipHeight),
+                      )
+                      media.style.setProperty('--art-tooltip-x', `${x}px`)
+                      media.style.setProperty('--art-tooltip-y', `${y}px`)
+                    }}
                     onDoubleClick={(event) => {
                       if ((work.mediaType || 'image') !== 'image' && work.mediaType !== 'video') return
                       event.preventDefault()
