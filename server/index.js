@@ -21,9 +21,15 @@ if (fs.existsSync(path.join(distPath, 'index.html'))) {
 }
 
 const server = http.createServer(app)
+const allowedClientOrigins = [
+  process.env.CLIENT_ORIGIN,
+  process.env.RENDER_EXTERNAL_URL,
+  'http://localhost:3000',
+].filter(Boolean)
+
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_ORIGIN || 'http://localhost:3000',
+    origin: allowedClientOrigins,
     methods: ['GET', 'POST']
   }
 })

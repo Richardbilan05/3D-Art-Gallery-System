@@ -9,7 +9,4 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: CLIENT_ORIGIN
-        fromService:
-          type: web
-          name: virtual-art-gallery-test
-          envVarKey: RENDER_EXTERNAL_URL
+        value: https://virtual-art-gallery-2b-live-2026.vercel.app
