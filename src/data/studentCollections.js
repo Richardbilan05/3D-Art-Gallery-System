@@ -810,6 +810,16 @@ const francheskaCover = {
   coverBio: francheskaArtistDescription,
 }
 
+const francheskaPosterDescription = {
+  id: 'student-09-francheska-01-description',
+  title: 'Artwork 1',
+  artist: francheskaArtist,
+  year: '2026',
+  mediaType: 'description',
+  isDescriptionPage: true,
+  description: `10 Things I Hate About Academics is a student-made movie poster inspired by the everyday experiences and struggles of college life. Based on Erving Goffman's Dramaturgical Analysis, it illustrates the difference between a student's front stage, where they appear responsible and capable, and backstage, where exhaustion, procrastination, and lack of motivation are hidden. The poster incorporates different elements of art, such as line, shape, color, value, texture, and space, through the school uniform, yellow pad, handwritten thought bubble, and academic checklist, which represent student responsibilities and personal struggles. The warm beige colors, soft lighting, and arrangement of visual elements create a familiar atmosphere while emphasizing the contrast between academic expectations and reality. Overall, the poster portrays the pressure of balancing academic responsibilities and personal life, showing that behind every seemingly capable student is someone who is also struggling to keep up.`,
+}
+
 const francheskaThankYou = createStudentThankYou(9, francheskaArtist)
 
 const francheskaWorks = [
@@ -824,8 +834,9 @@ const francheskaWorks = [
     mediaType: 'image',
     image: `${francheskaAsset('Artwork 1 - Movie Poster.png')}?v=2c92f3b0`,
     isFullFrameArtwork: true,
-    description: `This poster explores the contrast between the responsible, capable image a student presents and the exhaustion and personal struggles that may stay hidden. Its school imagery and dramatic design point to the pressure of balancing academic responsibilities with life beyond school.`,
+    description: francheskaPosterDescription.description,
   },
+  francheskaPosterDescription,
   ...fullFramePdfPages({
     id: 'student-09-francheska-02',
     title: 'Captions',

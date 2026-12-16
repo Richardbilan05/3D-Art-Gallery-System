@@ -547,9 +547,20 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
         const currentOffset = autoScrollOffsetsRef.current[currentWork.id] ?? 0
         const requestedOffset = currentOffset + delta
         const nextOffset = setAutoScrollOffset(currentWork, requestedOffset)
-        // Stay on the poster at its top and bottom. A continued wheel gesture
-        // must not spill into the cover, artist bio, or the next artwork.
-        if (Math.abs(nextOffset - currentOffset) < 0.1) return
+        // Only advance after the full poster has been seen, and land on its
+        // explicit Artwork 1 description page rather than another artwork.
+        if (Math.abs(nextOffset - currentOffset) < 0.1) {
+          const followingWork = paginatedCollection[currentIndex + 1]
+          if (delta > 0 && followingWork?.id === 'student-09-francheska-01-description') {
+            if (wheelUnlockTimerRef.current) window.clearTimeout(wheelUnlockTimerRef.current)
+            wheelGestureLockedRef.current = true
+            wheelUnlockTimerRef.current = window.setTimeout(() => {
+              wheelGestureLockedRef.current = false
+            }, WHEEL_GESTURE_IDLE_MS)
+            navigateToCollectionIndex(currentIndex + 1)
+          }
+          return
+        }
         return
       }
 
@@ -573,8 +584,12 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     let touchStartY = null
     let touchLastY = null
     let touchWork = null
+    let touchStartOffset = 0
     const handleTouchStart = (event) => {
       touchWork = paginatedCollection[getCurrentScrollIndex()]
+      touchStartOffset = touchWork?.id === FRANCHESKA_POSTER_ID
+        ? autoScrollOffsetsRef.current[touchWork.id] ?? 0
+        : 0
       const touchY = event.touches?.[0]?.clientY
       const isVideoControlsTouch = touchWork?.isAutoPaginatedVideo &&
         event.target instanceof HTMLVideoElement &&
@@ -603,8 +618,17 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
       touchStartY = null
       touchLastY = null
       if (touchWork?.id === FRANCHESKA_POSTER_ID) {
-        // A touch swipe only pans the original poster; it never navigates to
-        // another Francheska collection item at an image boundary.
+        const maxOffset = Math.max(0, touchWork.autoImageHeight - FRAME_SCREEN_HEIGHT)
+        const currentOffset = autoScrollOffsetsRef.current[touchWork.id] ?? 0
+        const startedAtBottom = touchStartOffset >= maxOffset - 1
+        const remainsAtBottom = currentOffset >= maxOffset - 1
+        if (
+          deltaY > 0 && startedAtBottom && remainsAtBottom &&
+          paginatedCollection[getCurrentScrollIndex() + 1]?.id === 'student-09-francheska-01-description'
+        ) {
+          navigateToCollectionIndex(getCurrentScrollIndex() + 1)
+        }
+        touchStartOffset = 0
         touchWork = null
         return
       }
