@@ -778,6 +778,7 @@ const francheskaCover = {
 const francheskaThankYou = createStudentThankYou(9, francheskaArtist)
 
 const francheskaWorks = [
+  francheskaCover,
   {
     id: 'student-09-francheska-01',
     title: 'The Last Note',
@@ -790,7 +791,6 @@ const francheskaWorks = [
     isFullFrameArtwork: true,
     description: `This poster explores the contrast between the responsible, capable image a student presents and the exhaustion and personal struggles that may stay hidden. Its school imagery and dramatic design point to the pressure of balancing academic responsibilities with life beyond school.`,
   },
-  francheskaCover,
   ...fullFramePdfPages({
     id: 'student-09-francheska-02',
     title: 'Captions',

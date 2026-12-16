@@ -193,16 +193,9 @@ function ArtworkFrameExperience({ artwork, thirdPerson = false, mobile = false }
     [artwork.artistProfile, artwork.studentId, collection],
   )
   const previewCollection = useMemo(
-    () => {
-      const previewWorks = collection
-        .filter((work) => !work.isThankYou && !work.isArtistProfile && !work.isDescriptionPage && !work.isPreviewHidden)
-      const studentPreviewWorks = artwork.studentId === 'student-09'
-        ? previewWorks.filter((work) => work.id === FRANCHESKA_POSTER_ID)
-        : previewWorks
-      const selectedPreviewWorks = studentPreviewWorks.length > 0 ? studentPreviewWorks : previewWorks
-      return selectedPreviewWorks
-        .map((work) => canShowCoverBio(work, artwork.artistProfile) ? work : { ...work, coverBio: undefined })
-    },
+    () => collection
+      .filter((work) => !work.isThankYou && !work.isArtistProfile && !work.isDescriptionPage && !work.isPreviewHidden)
+      .map((work) => canShowCoverBio(work, artwork.artistProfile) ? work : { ...work, coverBio: undefined }),
     [artwork.artistProfile, artwork.studentId, collection],
   )
   const initialIndex = artwork.initialCollectionIndex ?? 0
