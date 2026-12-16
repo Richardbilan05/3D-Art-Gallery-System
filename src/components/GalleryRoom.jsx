@@ -91,6 +91,8 @@ const ARTWORK_IMAGE_WIDTH = 5.35
 const ARTWORK_IMAGE_HEIGHT = 4.1
 const PICTURE_LIGHT_HEIGHT = ARTWORK_FRAME_HEIGHT / 2 + 0.18
 const ARTWORK_TEXTURE_SOURCES = [...new Set(galleryFrames.map((frame) => frame.image).filter(Boolean))]
+const STUDIO_LOGO_TEXTURE_SOURCE = resolveArtworkAssetUrl('/images/artworks/2B%20Logo.png')
+const ALL_GALLERY_TEXTURE_SOURCES = [...new Set([...ARTWORK_TEXTURE_SOURCES, STUDIO_LOGO_TEXTURE_SOURCE])]
 const MOBILE_ARTWORK_TEXTURE_TARGET = 10
 const MOBILE_ARTWORK_TEXTURE_CACHE_LIMIT = 12
 const MOBILE_ARTWORK_TEXTURE_SCAN_SECONDS = 0.65
@@ -463,16 +465,21 @@ function configureArtworkTexture(texture, { maxAnisotropy = 1, mobile = false } 
 }
 
 function DesktopArtworkTextureLoader({ renderScene }) {
-  const textures = useLoader(THREE.TextureLoader, ARTWORK_TEXTURE_SOURCES)
+  const textures = useLoader(THREE.TextureLoader, ALL_GALLERY_TEXTURE_SOURCES)
   const { gl } = useThree()
-  const texturesBySource = new Map(ARTWORK_TEXTURE_SOURCES.map((source, index) => [source, textures[index]]))
+  const textureIndexBySource = new Map(ALL_GALLERY_TEXTURE_SOURCES.map((source, index) => [source, index]))
+  const texturesBySource = new Map(ARTWORK_TEXTURE_SOURCES.map((source) => [
+    source,
+    textures[textureIndexBySource.get(source)],
+  ]))
+  const studioLogoTexture = textures[textureIndexBySource.get(STUDIO_LOGO_TEXTURE_SOURCE)]
 
   useLayoutEffect(() => {
     const maxAnisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy())
     textures.forEach((texture) => configureArtworkTexture(texture, { maxAnisotropy }))
   }, [gl, textures])
 
-  return renderScene(texturesBySource)
+  return renderScene(texturesBySource, studioLogoTexture)
 }
 
 function MobileArtworkTextureLoader({ renderScene }) {
@@ -519,7 +526,10 @@ function MobileArtworkTextureLoader({ renderScene }) {
       .sort((left, right) => left.distanceSquared - right.distanceSquared)
       .slice(0, MOBILE_ARTWORK_TEXTURE_TARGET)
 
-    const desiredSources = new Set(nearestFrames.map(({ source }) => source))
+    const desiredSources = new Set([
+      STUDIO_LOGO_TEXTURE_SOURCE,
+      ...nearestFrames.map(({ source }) => source),
+    ])
     const now = Date.now()
     texturesRef.current.forEach((entry, source) => {
       if (desiredSources.has(source)) entry.lastUsed = now
@@ -581,14 +591,15 @@ function MobileArtworkTextureLoader({ renderScene }) {
     })
   })
 
-  return renderScene(texturesBySource)
+  return renderScene(texturesBySource, texturesBySource.get(STUDIO_LOGO_TEXTURE_SOURCE))
 }
 
 function GalleryRoom(props) {
-  const renderScene = (artworkTexturesBySource) => (
+  const renderScene = (artworkTexturesBySource, studioLogoTexture) => (
     <GalleryRoomScene
       {...props}
       artworkTexturesBySource={artworkTexturesBySource}
+      studioLogoTexture={studioLogoTexture}
     />
   )
 
@@ -603,6 +614,7 @@ function GalleryRoomScene({
   touchEnabled = false,
   lowPower = false,
   artworkTexturesBySource,
+  studioLogoTexture,
   thirdPerson = false,
   controlsPaused = false,
   galleryLightTargetRef,
@@ -613,14 +625,10 @@ function GalleryRoomScene({
   onReady,
 }) {
   const { camera, gl } = useThree()
-  const studioLogoTexture = useLoader(THREE.TextureLoader, resolveArtworkAssetUrl('/images/artworks/2B%20Logo.png'))
   const marbleTexture = useLoader(THREE.TextureLoader, '/images/marble-floor.svg')
   const marbleHeightTexture = useLoader(THREE.TextureLoader, '/images/marble-floor-height.svg')
 
   useLayoutEffect(() => {
-    const maxAnisotropy = Math.min(lowPower ? 4 : 8, gl.capabilities.getMaxAnisotropy())
-    configureArtworkTexture(studioLogoTexture, { maxAnisotropy })
-
     for (const [texture, colorSpace] of [
       [marbleTexture, THREE.SRGBColorSpace],
       [marbleHeightTexture, THREE.NoColorSpace],
@@ -634,7 +642,7 @@ function GalleryRoomScene({
       texture.generateMipmaps = true
       texture.needsUpdate = true
     }
-  }, [gl, lowPower, marbleHeightTexture, marbleTexture, studioLogoTexture])
+  }, [marbleHeightTexture, marbleTexture])
 
   useEffect(() => {
     onReady?.()
